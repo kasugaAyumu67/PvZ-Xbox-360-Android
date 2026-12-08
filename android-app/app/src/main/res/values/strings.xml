@@ -9,4 +9,9 @@
     <string name="status_copying">Copiando el paquete…</string>
     <string name="status_ready">Paquete listo. Pulsa Jugar: el juego lo comprueba e instala la primera vez.</string>
     <string name="status_copy_failed">No se pudo copiar el paquete. Revisa el espacio libre y vuelve a elegirlo.</string>
+    <string name="perf_log">Registrar rendimiento (para depurar)</string>
+    <string name="perf_log_hint">Guarda un archivo por partida en la carpeta logs de la app: uso de CPU por hilo, reloj, temperatura y memoria, una línea por segundo.</string>
+    <string name="perf_export">Exportar último registro a Descargas</string>
+    <string name="perf_exported">Registro copiado a Descargas/PvZ.</string>
+    <string name="perf_export_failed">No hay registro que exportar, o no se pudo copiar.</string>
 </resources>

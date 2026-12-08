@@ -8,6 +8,8 @@ import android.provider.OpenableColumns
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.CheckBox
+import android.widget.Toast
 import android.widget.LinearLayout
 import android.widget.TextView
 import java.io.File
@@ -57,6 +59,27 @@ class MainActivity : Activity() {
             setOnClickListener { startGame() }
         }
         column.addView(play, wrap(top = dp(8)))
+        column.addView(CheckBox(this).apply {
+            text = getString(R.string.perf_log)
+            isChecked = PerfLogger.enabled(this@MainActivity)
+            setOnCheckedChangeListener { _, on -> PerfLogger.setEnabled(this@MainActivity, on) }
+        }, wrap(top = dp(24)))
+        column.addView(TextView(this).apply {
+            text = getString(R.string.perf_log_hint)
+            textSize = 12f
+            gravity = Gravity.CENTER
+        }, wrap(top = dp(4)))
+        column.addView(Button(this).apply {
+            text = getString(R.string.perf_export)
+            setOnClickListener {
+                val ok = PerfLogger.exportLatest(this@MainActivity)
+                Toast.makeText(
+                    this@MainActivity,
+                    getString(if (ok) R.string.perf_exported else R.string.perf_export_failed),
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }, wrap(top = dp(8)))
         setContentView(column)
         refresh()
     }

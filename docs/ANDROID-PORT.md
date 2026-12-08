@@ -94,3 +94,56 @@ De Earthworm Jim HD (base del workflow y de los parches) se tomó la estructura 
 4. En el teléfono: instalar, elegir tu paquete XBLA o imagen `.iso`, y jugar.
 
 El repo no contiene datos del juego, y el APK tampoco.
+
+## Sesión 2: pantalla completa, controles, registro de rendimiento
+
+Cambios en esta sesión (solo en la capa Android; el código del juego y el SDK no cambian):
+
+| Pedido | Qué se hizo | Estado |
+|---|---|---|
+| Ocultar barra de estado y de navegación | `GameActivity` vuelve a ocultarlas al reanudar, al recuperar el foco y **una vez por segundo** mientras el juego está delante. SDL3 vuelve a mostrar las barras al crear su ventana, por eso una sola llamada en `onCreate` no bastaba (se veían en la captura). | Sin probar en dispositivo |
+| Controles táctiles | La columna de botones respeta los recortes de cámara y la barra de navegación cuando aparece de forma transitoria. Se puede plegar con la pestaña lateral, para no tapar el jardín, y se atenúa tras 3 s sin toques. Respuesta háptica al pulsar. | Sin probar en dispositivo |
+| Registro de rendimiento | Interruptor **Registrar rendimiento** en la pantalla de inicio. Crea `logs/android-perf-<fecha>.log` en la carpeta de la app, con una línea por segundo: CPU del proceso, CPU por hilo (con nombre), reloj de cada núcleo, temperatura de batería, estado térmico y memoria PSS. Activa también `--pvz_hitch_profile=true`, el perfilador de bloqueos del juego, que escribe en la misma carpeta. Se conservan los 5 últimos. | No compilado: revisado a mano (no hay compilador Kotlin ni NDK en el entorno) |
+| Ultrawide sin estirar | **No implementado todavía.** Ver el plan abajo. | Pendiente |
+
+### Cómo sacar el registro del teléfono
+
+1. En la pantalla de inicio, marca **Registrar rendimiento**, pulsa Jugar y juega un rato (un nivel completo, por ejemplo).
+2. Vuelve a la pantalla de inicio y pulsa **Exportar último registro a Descargas**. El archivo queda en
+   `Descargas/PvZ/android-perf-<fecha>.log`, que puedes abrir o compartir desde la app de archivos. No hace falta
+   depuración USB ni root, y funciona con el APK de versión.
+3. Lee primero la columna `top=`: el hilo con más CPU en los segundos lentos dice dónde se atasca. Si `cpu` está
+   cerca de 100 % y un solo hilo domina, el cuello de botella es ese hilo. Si `mhz` cae y `therm` sube, es
+   térmico. El perfilador del juego (`hitch` en el mismo archivo o en `logs`) indica qué hacía el hilo de juego
+   durante cada bloqueo de más de 50 ms.
+
+Limitación: la app no puede leer la GPU. Si el hilo de juego espera y la CPU está baja, el cuello está en la GPU
+o en la sincronización con ella; eso se ve en el perfilador del juego, no aquí.
+
+### Ultrawide sin estirar: qué falta y por qué
+
+El marco del juego es 1280×720 (16:9). Hoy el presentador del SDK (`present_letterbox=true`) lo centra y deja
+barras negras a los lados en pantallas más anchas. Para llenar esas franjas sin estirar hace falta una de estas dos
+cosas, y ninguna se puede escribir a ciegas:
+
+1. **Presentador del SDK (recomendado a corto plazo).** Un parche nuevo en `native-android/sdk-patches/` que, en el
+   shader de presentación, escale el marco a la altura de la ventana y rellene las franjas con las columnas de los
+   bordes del propio marco (muestreo con borde fijo, y un desenfoque suave). Eso da una pantalla sin barras y sin
+   estirado, con el juego original en el centro. Se necesita el código del presentador de `rexglue-sdk` v0.10.0
+   (la ruta de Vulkan del shader de presentación). Con ese código se escribe el parche y se prueba en CI.
+   Hay que actualizar también `MapPointer` (`src/pointer_mapping.h`): hoy asume que el marco ocupa el 16:9 centrado,
+   y con relleno el marco sigue centrado, así que el mapeo de toques no cambia en lo esencial; lo que cambia es
+   que los toques en las franjas no deben contar como clic sobre el tablero.
+2. **Lienzo más ancho (a largo plazo).** Renderizar el juego a una anchura mayor (por ejemplo 2.2:1) y colocar la
+   interfaz centrada. Exige entender el diseño de la interfaz y de la cámara del juego (`camera_compat.cpp`,
+   `widget_tree.h`). Es más trabajo, pero el resultado sí amplía el área de juego, no solo la rellena.
+
+Necesito una de estas dos cosas para seguir: el código de `rexglue-sdk` v0.10.0 (o solo el presentador de
+Vulkan), o un log de la compilación de CI que muestre su estructura.
+
+### Qué probar en el teléfono (en orden)
+
+1. Ver si la barra de estado y la de navegación siguen apareciendo tras abrir el juego y tras girar el móvil.
+2. Activar el registro, jugar un nivel y revisar el archivo: `top=` y `therm=`.
+3. Plegar y desplegar la bandeja con la pestaña; comprobar que A, Pala, Pausa y Clic der. funcionan.
+4. Probar la pantalla de título: "Press A to Start" debe responder al botón A.

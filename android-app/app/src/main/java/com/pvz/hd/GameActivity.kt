@@ -3,6 +3,8 @@ package com.pvz.hd
 import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.system.ErrnoException
 import android.system.Os
 import android.util.Log
@@ -15,13 +17,28 @@ import org.libsdl.app.SDLActivity
 
 /**
  * The game runs in SDLActivity: SDL creates the window and the Vulkan surface, and the game (libmain.so, which
- * holds SDL_main) runs inside it. This activity passes the folders to the game, keeps the screen on and adds the
- * touch buttons over SDL's view.
+ * holds SDL_main) runs inside it. This activity passes the folders to the game, keeps the screen on, adds the
+ * touch controls over SDL's view and writes the performance log when the launcher asked for it.
  */
 class GameActivity : SDLActivity() {
     private val tag = "PvZ"
+    private val main = Handler(Looper.getMainLooper())
+    private var perfOn = false
+    private var perfLogger: PerfLogger? = null
+
+    // SDL creates its window after this activity starts and can show the status and navigation bars again
+    // (the screen showed them on a Mali phone). Hiding them is therefore repeated: at once, on focus, and once
+    // a second while the game is in front.
+    private val hideBars = object : Runnable {
+        override fun run() {
+            hideSystemBars()
+            main.postDelayed(this, HIDE_EVERY_MS)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Read before super.onCreate: SDLActivity asks for the game's arguments inside it.
+        perfOn = PerfLogger.enabled(this)
         val appRoot = PvzPaths.appRoot(this).apply { mkdirs() }
         try {
             // The game reads its folders from here (pvz_app.h, OnConfigurePaths).
@@ -45,24 +62,53 @@ class GameActivity : SDLActivity() {
             TouchOverlay(this),
             FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
         )
+
+        if (perfOn) {
+            perfLogger = PerfLogger(this, PerfLogger.newFile(this)).also { it.start() }
+            Log.i(tag, "performance log on")
+        }
     }
 
-    // SDLActivity shows the system bars again when the window changes state: hide them every time.
     override fun onResume() {
         super.onResume()
         hideSystemBars()
+        main.removeCallbacks(hideBars)
+        main.post(hideBars)
+    }
+
+    override fun onPause() {
+        main.removeCallbacks(hideBars)
+        super.onPause()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) hideSystemBars()
+        if (hasFocus) {
+            hideSystemBars()
+            main.removeCallbacks(hideBars)
+            main.post(hideBars)
+        }
+    }
+
+    override fun onDestroy() {
+        main.removeCallbacks(hideBars)
+        perfLogger?.stop()
+        perfLogger = null
+        super.onDestroy()
     }
 
     /** Libraries in load order: the C++ runtime, SDL3, the ReXGlue runtime, then the game (SDL_main). */
     override fun getLibraries(): Array<String> = arrayOf("c++_shared", "SDL3", "rexruntime", "main")
 
-    /** The game is 16:9 (1280x720): the bars on tall or wide screens are where the buttons can sit. */
-    override fun getArguments(): Array<String> = arrayOf("--present_letterbox=true")
+    /**
+     * --present_letterbox keeps the 16:9 frame undistorted. --pvz_hitch_profile is added when the launcher asked for
+     * the performance log: it writes the game thread's stalls into the same logs folder.
+     */
+    override fun getArguments(): Array<String> {
+        val args = mutableListOf("--present_letterbox=true")
+        if (perfOn) args += "--pvz_hitch_profile=true"
+        return args.toTypedArray()
+    }
 
     private fun hideSystemBars() {
         window.attributes = window.attributes.apply {
@@ -81,5 +127,9 @@ class GameActivity : SDLActivity() {
                 or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                 or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
         }
+    }
+
+    private companion object {
+        const val HIDE_EVERY_MS = 1000L
     }
 }
