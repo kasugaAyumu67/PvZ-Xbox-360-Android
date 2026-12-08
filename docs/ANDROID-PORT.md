@@ -47,13 +47,13 @@ Antes de probar, mira en Vulkan Caps Viewer tu GPU: `geometryShader`, `vertexPip
 
 ## Controles táctiles
 
-- Toque en el juego: clic izquierdo (SDL convierte el toque en ratón). Seleccionar semilla y plantar, recoger sol.
+- Toda la pantalla es el ratón: un dedo abajo es clic izquierdo donde toca, un dedo que se mueve arrastra el
+  puntero, y al levantarlo se suelta el clic. La emulación de ratón de SDL no se usa para esto.
+- Botón **A** (abajo a la derecha): el botón A del mando virtual, para "Press A to Start" y los menús que lo piden.
 - **Clic der.** (mantener): clic derecho en la última posición del puntero. Cancela o excava.
 - **Pala**: tecla X. **Pausa**: Escape.
-- Limitación conocida: mientras se mantiene **Clic der.**, otros dedos sobre el juego pueden no llegar.
-  Es el comportamiento de Android al tener un botón capturando el gesto.
-- Pendiente: un modo "arrastrar para mover el puntero" (estilo touchpad), que PvZ necesita para el resaltado
-  al pasar el ratón.
+- Pendiente: el resaltado al pasar el ratón (PvZ lo usa en PC) no tiene equivalente todavía; un toque es
+  siempre un clic.
 
 ## Bases de otros repos (búsqueda)
 

@@ -15,9 +15,14 @@ object NativeBridge {
             .isSuccess
     }
 
-    /** Presses or releases a mouse button at the pointer's last position. Buttons are SDL numbers (right = 3). */
-    fun mouseButton(button: Int, down: Boolean) {
-        if (loaded) mouseButtonNative(button, down)
+    /** The pointer is at (x, y) in window pixels. */
+    fun mouseMove(x: Float, y: Float) {
+        if (loaded) mouseMoveNative(x, y)
+    }
+
+    /** A mouse button (SDL numbers: left = 1, right = 3) pressed or released at (x, y) in window pixels. */
+    fun mouseButton(button: Int, down: Boolean, x: Float, y: Float) {
+        if (loaded) mouseButtonNative(button, down, x, y)
     }
 
     /** Presses or releases a key by SDL scancode (X = 27, Escape = 41). */
@@ -25,6 +30,13 @@ object NativeBridge {
         if (loaded) keyNative(scancode, down)
     }
 
-    @JvmStatic private external fun mouseButtonNative(button: Int, down: Boolean)
+    /** The virtual controller's buttons (XINPUT bits: 0x1000 is A). */
+    fun pad(buttons: Int) {
+        if (loaded) padNative(buttons)
+    }
+
+    @JvmStatic private external fun mouseMoveNative(x: Float, y: Float)
+    @JvmStatic private external fun mouseButtonNative(button: Int, down: Boolean, x: Float, y: Float)
     @JvmStatic private external fun keyNative(scancode: Int, down: Boolean)
+    @JvmStatic private external fun padNative(buttons: Int)
 }
