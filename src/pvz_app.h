@@ -24,6 +24,7 @@
 #include <atomic>
 #include <cstdlib>
 #include <thread>
+#include <tuple>
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -109,6 +110,10 @@ class PvzApp : public rex::ReXApp {
     SetDefault("gpu_allow_invalid_fetch_constants", "true");
     SetDefault("vulkan_submit_on_primary_buffer_end", "false");
     SetDefault("present_letterbox", "true");
+    // The touch screen is the mouse (TouchOverlay.kt). Without this the game drops every click: the title
+    // screen cannot be started by a tap, nor any menu or level be played by touch. Desktop keeps it off
+    // unless -Mouse is given.
+    SetDefault("pvz_mouse_cursor", "true");
   }
 #endif
   void OnMouseMove(rex::ui::MouseEvent& event) override { CapturePointer(event); }
@@ -321,9 +326,15 @@ class PvzApp : public rex::ReXApp {
       pvz::PublishPointer(std::nullopt);
       return std::nullopt;
     }
-    auto point = pvz::MapPointer(float(event.x()), float(event.y()),
-        float(window()->GetActualPhysicalWidth()), float(window()->GetActualPhysicalHeight()),
-        rex::cvar::Query<bool>("present_letterbox"),
+    float x = float(event.x()), y = float(event.y());
+    const float width = float(window()->GetActualPhysicalWidth()), height = float(window()->GetActualPhysicalHeight());
+    const bool letterbox = rex::cvar::Query<bool>("present_letterbox");
+#if defined(__ANDROID__)
+    // Android: the screen is the mouse (TouchOverlay.kt), so a tap in the black bars beside the picture
+    // counts, at the picture's nearest edge. A desktop mouse outside the picture still gets nothing.
+    std::tie(x, y) = pvz::ClampToPicture(x, y, width, height, letterbox);
+#endif
+    auto point = pvz::MapPointer(x, y, width, height, letterbox,
         float(rex::cvar::Query<double>("pvz_mouse_canvas_width")),
         float(rex::cvar::Query<double>("pvz_mouse_canvas_height")));
     pvz::PublishPointer(point);

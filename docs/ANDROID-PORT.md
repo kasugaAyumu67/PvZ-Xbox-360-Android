@@ -147,3 +147,22 @@ Vulkan), o un log de la compilación de CI que muestre su estructura.
 2. Activar el registro, jugar un nivel y revisar el archivo: `top=` y `therm=`.
 3. Plegar y desplegar la bandeja con la pestaña; comprobar que A, Pala, Pausa y Clic der. funcionan.
 4. Probar la pantalla de título: "Press A to Start" debe responder al botón A.
+
+### Sesión 3: no se podía iniciar tocando la pantalla
+
+Causa: `pvz_mouse_cursor` está apagado por defecto (en escritorio solo se enciende con `-Mouse`), y `CaptureButton`
+descarta todo clic si está apagado. El toque llegaba como movimiento, pero nunca como clic: ni el título ("Press A
+to Start" acepta un clic izquierdo en `TitleClick`), ni menús, ni niveles respondían al dedo. Además, un toque en las
+franjas negras no hacía nada, porque `MapPointer` solo acepta puntos dentro del marco.
+
+Cambios (`src/pvz_app.h`, `src/pointer_mapping.h`):
+- En Android, `pvz_mouse_cursor` se activa por defecto (`SetDefault`, como los demás valores de Android). Escritorio no cambia.
+- En Android, un toque en las franjas se lleva al borde más cercano del marco (`ClampToPicture`), así que tocar en
+  cualquier parte de la pantalla llega al juego. Escritorio conserva el comportamiento de antes.
+
+Referencia: el repo `crashott-pc` hace lo mismo: en los menús el táctil es el ratón, y los prompts del juego son
+pulsables (`docs/internals/android_port.md`, "Touch controls" y "Clickable prompts").
+
+Pendiente de probar en teléfono: que el título arranque con un toque (con y sin barras negras), y que los menús y los
+niveles respondan al dedo. Si el título arranca pero el juego vuelve a los prompts de controlador, es
+`pvz_input_auto_switch` (el botón A virtual cuenta como mando físico); se puede apagar en Android si molesta.
