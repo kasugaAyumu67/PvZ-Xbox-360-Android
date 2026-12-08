@@ -1,5 +1,6 @@
 // Diagnostics: while the game thread goes without presenting, sample its host
 // stack and log the guest functions it spent the stall in.
+#include "thread_compat.h"
 #include "hitch_profiler.h"
 #include <rex/cvar.h>
 #include <rex/logging.h>
@@ -26,7 +27,7 @@ namespace {
 using Clock = std::chrono::steady_clock;
 std::atomic<int64_t> last_present{0};
 std::atomic<uint32_t> present_thread{0};
-std::jthread sampler;
+pvz::jthread sampler;
 
 int64_t Now() { return Clock::now().time_since_epoch().count(); }
 
@@ -109,7 +110,7 @@ bool Idle(const std::string& text) {
       text.starts_with("NtAlertThreadByThreadId") || text.starts_with("ZwRemoveIoCompletion");
 }
 
-void Sample(std::stop_token stop) {
+void Sample(pvz::stop_token stop) {
   SymSetOptions(SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS);
   SymInitialize(GetCurrentProcess(), nullptr, TRUE);
   std::vector<Thread> threads;
@@ -166,7 +167,7 @@ void pvz::NotePresent() {
 #ifdef _WIN32
   if (!present_thread.load(std::memory_order_relaxed) && REXCVAR_GET(pvz_hitch_profile)) {
     present_thread.store(GetCurrentThreadId());
-    sampler = std::jthread(Sample);
+    sampler = pvz::jthread(Sample);
   }
 #endif
 }

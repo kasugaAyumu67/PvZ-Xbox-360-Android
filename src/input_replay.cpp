@@ -1,3 +1,4 @@
+#include "thread_compat.h"
 #include "bridge_mnk_driver.h"
 #include "mouse_bridge.h"
 #include "replay_fixtures.h"
@@ -72,10 +73,10 @@ void PublishMouse(const pvz::MouseInputEvent& input) {
 }
 }
 
-std::jthread StartInputReplay() {
+pvz::jthread StartInputReplay() {
   const auto path = REXCVAR_GET(pvz_input_replay);
   if (path.empty() || REXCVAR_GET(pvz_replay_frame_locked)) return {};
-  return std::jthread([path](std::stop_token stop) {
+  return pvz::jthread([path](pvz::stop_token stop) {
     std::vector<pvz::ReplayEvent> events;
     std::ifstream stream(path);
     if (!stream) { REXLOG_ERROR("Cannot open input replay {}", path); return; }

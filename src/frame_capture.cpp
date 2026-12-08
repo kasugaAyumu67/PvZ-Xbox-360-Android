@@ -1,3 +1,4 @@
+#include "thread_compat.h"
 #include <rex/cvar.h>
 #include <rex/runtime.h>
 #include <rex/ui/presenter.h>
@@ -89,14 +90,14 @@ std::filesystem::path ScreenshotPath() {
 }
 void pvz::RequestReplayCapture(uint32_t frames) { replay_frames.fetch_add(std::min(frames, 32u)); }
 
-std::jthread StartFrameCapture(rex::Runtime* runtime) {
+pvz::jthread StartFrameCapture(rex::Runtime* runtime) {
   const auto path = REXCVAR_GET(pvz_capture_frame);
   const bool screenshots = REXCVAR_GET(pvz_screenshots);
   const auto delay = std::min(REXCVAR_GET(pvz_capture_delay), uint32_t(180));
   const auto count = std::clamp(REXCVAR_GET(pvz_capture_count), uint32_t(1), uint32_t(16));
   const auto interval = std::clamp(REXCVAR_GET(pvz_capture_interval), uint32_t(1), uint32_t(180));
   if (path.empty() && !screenshots) return {};
-  return std::jthread([runtime, path, screenshots, delay, count, interval](std::stop_token stop) {
+  return pvz::jthread([runtime, path, screenshots, delay, count, interval](pvz::stop_token stop) {
     auto grab = [&](rex::ui::RawImage& frame) {
       auto* graphics = runtime->graphics_system();
       auto* presenter = graphics ? graphics->presenter() : nullptr;

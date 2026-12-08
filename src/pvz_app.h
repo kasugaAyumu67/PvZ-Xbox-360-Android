@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "thread_compat.h"
 #include <rex/cvar.h>
 #include <rex/rex_app.h>
 #include <rex/filesystem.h>
@@ -31,8 +32,8 @@
 #include <commdlg.h>
 #endif
 
-std::jthread StartFrameCapture(rex::Runtime* runtime);
-std::jthread StartInputReplay();
+pvz::jthread StartFrameCapture(rex::Runtime* runtime);
+pvz::jthread StartInputReplay();
 
 class PvzApp : public rex::ReXApp {
  public:
@@ -307,8 +308,8 @@ class PvzApp : public rex::ReXApp {
     window()->SetFullscreen(mode != "windowed");
     applied_display_ = mode;
   }
-  std::jthread frame_capture_;
-  std::jthread input_replay_;
+  pvz::jthread frame_capture_;
+  pvz::jthread input_replay_;
   std::optional<pvz::Point> CapturePointer(const rex::ui::MouseEvent& event) {
     // A replay owns the mouse snapshot, so physical clicks cannot alter the
     // diagnostic scenario while it runs. Keyboard/gamepad still work.
