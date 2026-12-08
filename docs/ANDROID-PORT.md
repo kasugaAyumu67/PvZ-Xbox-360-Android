@@ -166,3 +166,80 @@ pulsables (`docs/internals/android_port.md`, "Touch controls" y "Clickable promp
 Pendiente de probar en teléfono: que el título arranque con un toque (con y sin barras negras), y que los menús y los
 niveles respondan al dedo. Si el título arranca pero el juego vuelve a los prompts de controlador, es
 `pvz_input_auto_switch` (el botón A virtual cuenta como mando físico); se puede apagar en Android si molesta.
+
+### Sesión 4: audio entrecortado y rendimiento (análisis del log del 2026-12-08)
+
+**Qué dice el log** (`android-perf-20261208-185240`, 85 s, Xiaomi 2602BPC18G, MT6991, 8 núcleos, sin estrangulamiento térmico: `therm=0`, batería 41 °C):
+
+| Medida | Valor |
+|---|---|
+| CPU del proceso | media 121 %, máximo 230 % (de un núcleo = 100 %) |
+| `mali-compiler` (compilación de shaders del driver Mali) | media 17 %, activo en 72 de 77 segundos |
+| `GPU Commands` (hilo de comandos GPU del emulador) | media 47 %, 40 % o más en 67 de 77 segundos |
+| `Main XThread` (juego) | media 23 % |
+| Memoria PSS | 910 MB al inicio, 1.856 MB al final; sube en escalones de 130 a 350 MB |
+| **Paradas del proceso** | cada ~10 s el muestreo no corre durante 1–2 s: huecos en t = 4–6, 15–17, 25–27, 35–37, 46–48, 56–58, 66–68, 77–79 |
+
+Lectura:
+1. **El cuello de botella es el driver Mali compilando shaders y pipelines durante la partida, no el juego.** Un
+   compilador activo casi todo el tiempo significa pipelines que se crean de nuevo en vez de reutilizarse. Eso
+   produce bloqueos en el hilo del render, y encaja con las paradas.
+2. **Hay una parada periódica de 1–2 s cada ~10 s.** No la encuentro en el código de PvZ ni en el de s4ep1. El
+   registro ahora la marca con una línea `PARADA t=…s duracion=…s`. Para saber qué hace el hilo de juego en ese
+   momento hace falta el perfilador de bloqueos (`--pvz_hitch_profile=true`, que el registro activa): sus líneas
+   dicen dónde se queda el hilo de juego en cada bloqueo de más de 50 ms.
+3. El reloj de los núcleos grandes va de 798 MHz a 1800 MHz en pocos segundos: el hilo grande se queda inactivo
+   esperando a la GPU, y el sistema baja su frecuencia.
+
+**Lo que sí se aplicó:**
+- `PerfLogger.kt`: línea `PARADA` por cada hueco de muestreo mayor de 1,5 s.
+- `src/android/audio_pace.h`: copia del marcapasos de audio de s4ep1 (es la regla de reloj de ps3recomp, MIT).
+- `tests/audio_pace/test_pace_rule.cpp`: prueba en el host de la regla. Compila y pasa aquí:
+  `g++ -std=c++17 -O2 -Isrc/android -o /tmp/pace_rule tests/audio_pace/test_pace_rule.cpp && /tmp/pace_rule`
+  Con un dispositivo que pulsa 2 bloques cada 2 periodos: 11 pares de 3000 bloques (0,4 %).
+
+**Lo que NO se aplicó, y por qué:**
+
+*Audio.* El arreglo de s4ep1 no es solo un archivo. Su driver AAudio (`s4_aaudio_driver.cpp`, 562 líneas) depende de
+cambios en el SDK: `initial_permits()`, `SetPendingInitialPermits`, la fábrica `CreateDriver`, `ConfigureAudioBackend`
+y cvars como `audio_android_prefill`. Esos cambios están en `audio_driver.{h,cpp}`, `audio_system.{h,cpp}` y
+`sdl_audio_driver.cpp` del SDK de s4ep1, que es un fork. PvZ compila ReXGlue v0.10.0 limpio más sus parches. Copiar el
+driver sin esos cambios no compila, y no puedo generar el parche del SDK sin su código base de 0.10.0, que no está en
+los zips. La causa que s4ep1 encontró es el mutex `frames_mutex_`: el callback del dispositivo espera al hilo de
+audio del juego. Lo que falta para portarlo: el código de `audio_driver`, `audio_system` y `sdl_audio_driver` de
+ReXGlue v0.10.0 (o el diff de s4ep1 contra esa versión).
+
+*FPS / caché de pipelines.* La solución de fondo para `mali-compiler` es persistir el `VkPipelineCache` en disco
+entre arranques, para que la GPU no recompile lo que ya vio. Eso está en el SDK (el presentador y el backend Vulkan),
+no en este repo, y no puedo verificarlo sin el código. Tampoco lo he adivinado.
+
+**Repo de PC: qué hace que vaya a más FPS.** Revisé `pvz-console-edition-master` contra este port:
+- Limitador de frames: `FrameClock` (`startup_video.cpp`) mide el ritmo tras cada swap del juego. Su parte portable
+  sí corre en Android: cuando DXGI no está disponible, usa el temporizador de `pvz_frame_limit` (60 FPS). Es decir, en
+  Android el juego ya va a 60 FPS como tope, y no sin límite. El aviso "DXGI synchronization binding unavailable" del
+  log es solo del intervalo de presentación de Windows.
+- Presentación: el arreglo de PC que evita que las presentaciones se repitan (`achievement_toast.h`, toast registrado
+  solo mientras se muestra) está en el port, y los archivos son idénticos.
+- Escala: PC usa `auto` (resolución mayor). En Android está en 1x a propósito, por la tasa de relleno de Mali.
+
+Conclusión: el repo de PC no tiene un truco de FPS que no esté ya en el port. Su velocidad viene de la GPU
+(D3D12 en una tarjeta dedicada). Lo que cuesta en el teléfono es la compilación de pipelines de la GPU móvil.
+
+**Qué probar después:** con la versión nueva, revisar la línea `PARADA` y el hilo de juego en el perfilador de
+bloqueos durante esa parada. Si el bloqueo cae en la creación de pipelines, el siguiente paso es el caché persistente
+del SDK; si cae en un hilo de juego, es código del juego.
+
+### Sesión 5: registro de audio, límite de FPS y launcher desplazable
+
+- **Registro de audio.** Con *Registrar rendimiento* activado, el juego escribe una línea por segundo en sus logs:
+  `PvZ audio 1 s: blocks 188, longest gap X ms, gaps over 20 ms N, RMS R`. Mide cada entrega de bloques de audio al
+  dispositivo: un hueco mayor de 20 ms es el que se oye como corte. Si los huecos coinciden con las líneas `PARADA`
+  del registro de rendimiento, el corte viene de una parada del proceso; si no, viene del productor de audio.
+  Se activa con `--pvz_audio_trace=true` (la misma bandera que el registro).
+- **Límite de FPS.** En el launcher, un deslizador: 60 (por defecto), 75, 90, 100. Se pasa al juego como
+  `--pvz_frame_limit`. El juego dibuja como máximo 100 cuadros por segundo (sus pasos de simulación son de 10 ms), así
+  que por encima de 100 no cambia nada. Subir el límite pide más GPU: en el log actual la GPU ya va al 47 % de media
+  con 60, así que puede empeorar los bloqueos en vez de mejorar el FPS. La prueba es comparar la línea `PARADA` y el
+  `mali-compiler` a 60 y a 90.
+- **Launcher.** La pantalla de inicio está dentro de un `ScrollView` y se desliza de arriba abajo, también en
+  horizontal.

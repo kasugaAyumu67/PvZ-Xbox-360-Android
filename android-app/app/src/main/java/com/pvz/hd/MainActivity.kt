@@ -7,6 +7,8 @@ import android.os.Bundle
 import android.provider.OpenableColumns
 import android.view.Gravity
 import android.view.ViewGroup
+import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.Toast
@@ -59,6 +61,29 @@ class MainActivity : Activity() {
             setOnClickListener { startGame() }
         }
         column.addView(play, wrap(top = dp(8)))
+        // The frame limit: the game's pvz_frame_limit, from the launcher (60 is the default; 100 is the most the game draws).
+        val limitLabel = TextView(this).apply { gravity = Gravity.CENTER; textSize = 14f }
+        column.addView(limitLabel, wrap(top = dp(24)))
+        val options = FrameLimit.OPTIONS
+        column.addView(SeekBar(this).apply {
+            max = options.size - 1
+            progress = options.indexOf(FrameLimit.get(this@MainActivity)).coerceAtLeast(0)
+            limitLabel.text = getString(R.string.frame_limit, options[progress])
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar, value: Int, fromUser: Boolean) {
+                    limitLabel.text = getString(R.string.frame_limit, options[value])
+                }
+                override fun onStartTrackingTouch(bar: SeekBar) = Unit
+                override fun onStopTrackingTouch(bar: SeekBar) {
+                    FrameLimit.set(this@MainActivity, options[bar.progress])
+                }
+            })
+        }, wrap(top = dp(4)))
+        column.addView(TextView(this).apply {
+            text = getString(R.string.frame_limit_hint)
+            textSize = 12f
+            gravity = Gravity.CENTER
+        }, wrap(top = dp(4)))
         column.addView(CheckBox(this).apply {
             text = getString(R.string.perf_log)
             isChecked = PerfLogger.enabled(this@MainActivity)
@@ -80,7 +105,11 @@ class MainActivity : Activity() {
                 ).show()
             }
         }, wrap(top = dp(8)))
-        setContentView(column)
+        // Scrolls on short screens and in landscape: every control stays reachable.
+        setContentView(ScrollView(this).apply {
+            isFillViewport = true
+            addView(column, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        })
         refresh()
     }
 

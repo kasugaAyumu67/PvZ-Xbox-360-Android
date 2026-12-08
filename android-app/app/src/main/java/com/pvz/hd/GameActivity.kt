@@ -101,12 +101,12 @@ class GameActivity : SDLActivity() {
     override fun getLibraries(): Array<String> = arrayOf("c++_shared", "SDL3", "rexruntime", "main")
 
     /**
-     * --present_letterbox keeps the 16:9 frame undistorted. --pvz_hitch_profile is added when the launcher asked for
-     * the performance log: it writes the game thread's stalls into the same logs folder.
+     * --present_letterbox keeps the 16:9 frame undistorted. --pvz_frame_limit is the launcher's frame limit. With the
+     * performance log on, the game's frame-stall profiler and its audio timing lines are switched on too.
      */
     override fun getArguments(): Array<String> {
-        val args = mutableListOf("--present_letterbox=true")
-        if (perfOn) args += "--pvz_hitch_profile=true"
+        val args = mutableListOf("--present_letterbox=true", "--pvz_frame_limit=${FrameLimit.get(this)}")
+        if (perfOn) args += listOf("--pvz_hitch_profile=true", "--pvz_audio_trace=true")
         return args.toTypedArray()
     }
 

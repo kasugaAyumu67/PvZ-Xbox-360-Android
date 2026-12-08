@@ -32,7 +32,9 @@ class PerfLogger(private val context: Context, private val file: File) {
     private val handler = Handler(thread.looper)
     private val cores = Runtime.getRuntime().availableProcessors()
     private val startedAt = System.currentTimeMillis()
+    private val startedUptime = android.os.SystemClock.uptimeMillis()
     private var lastUptime = 0L
+    private var longestStallMs = 0L
     private var lastProcessTicks = -1L
     private val lastThreadTicks = HashMap<Int, Long>()
     private var running = false
@@ -64,6 +66,7 @@ class PerfLogger(private val context: Context, private val file: File) {
             appendLine("# fecha=${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(startedAt))}")
             appendLine("# dispositivo=${Build.MANUFACTURER} ${Build.MODEL} hardware=${Build.HARDWARE} android=${Build.VERSION.RELEASE}")
             appendLine("# nucleos=$cores")
+            appendLine("# limite_fps=${FrameLimit.get(context)} (pvz_frame_limit); audio: lineas \"PvZ audio 1 s\" en los logs del juego")
             appendLine("# cpu = % de un núcleo del proceso; top = hilos con más CPU en ese segundo (nombre y %)")
             appendLine("# therm = estado térmico (0 normal, 1 luz, 2 moderado, 3 severo, 4 crítico, 5 emergencia, 6 apagado)")
         })
@@ -74,6 +77,13 @@ class PerfLogger(private val context: Context, private val file: File) {
         val dtMs = (now - lastUptime).coerceAtLeast(1L)
         val firstSample = lastUptime == 0L
         lastUptime = now
+        // The sampler wakes once a second. A longer gap means the whole process was not scheduled (a freeze):
+        // logged on its own line, with the time it started, so it can be matched with the game's hitch lines.
+        if (!firstSample && dtMs > STALL_MS) {
+            val at = (now - startedUptime) / 1000.0
+            file.appendText(String.format(Locale.US, "PARADA t=%.1fs duracion=%.1fs\n", at, dtMs / 1000.0))
+            longestStallMs = maxOf(longestStallMs, dtMs)
+        }
 
         // Process CPU: utime + stime (clock ticks, 100 per second on Android).
         val processTicks = parseTicks(File("/proc/self/stat").readText()) ?: 0L
@@ -118,6 +128,7 @@ class PerfLogger(private val context: Context, private val file: File) {
         private const val PREFS = "pvz"
         private const val KEY_ENABLED = "perf_log"
         private const val KEEP_FILES = 5
+        private const val STALL_MS = 1500L
 
         fun enabled(context: Context): Boolean =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, false)
