@@ -8,7 +8,22 @@
 #include <fstream>
 #include <filesystem>
 #include <mutex>
+#include <functional>
+#include <thread>
+#if defined(_WIN32)
 #include <Windows.h>
+#endif
+
+namespace {
+// Thread number for the trace lines (diagnostics only): the Windows thread id, or a hash of the std::thread id.
+unsigned long CurrentThreadNumber() {
+#if defined(_WIN32)
+  return GetCurrentThreadId();
+#else
+  return static_cast<unsigned long>(std::hash<std::thread::id>{}(std::this_thread::get_id()));
+#endif
+}
+}  // namespace
 
 // An empty string is disabled; decimal zero is a valid MT seed.
 REXCVAR_DEFINE_STRING(pvz_deterministic_seed, "", "Diagnostics", "Override the local Sexy RNG seed wrapper with a decimal u32");
@@ -114,7 +129,7 @@ REX_HOOK_RAW(sub_824AC4C0) {
     if (target.has_parent_path()) std::filesystem::create_directories(target.parent_path());
     output.open(target, std::ios::binary);
   }
-  output << "{\"step\":" << step << ",\"thread\":" << GetCurrentThreadId()
+  output << "{\"step\":" << step << ",\"thread\":" << CurrentThreadNumber()
          << ",\"lr\":" << caller << ",\"outer\":" << outer << ",\"before\":" << before
          << ",\"after\":" << pvz::guest::Read(base, rng + 0x9C0)
          << ",\"result\":" << ctx.r3.u32 << "}\n";

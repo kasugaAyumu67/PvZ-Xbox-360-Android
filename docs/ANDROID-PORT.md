@@ -26,7 +26,10 @@ dispositivo Mali. El primer run del workflow dirá qué falla.
   (el diálogo de Windows no existe); valores por defecto del teléfono (solo si el jugador no los cambió).
 - `src/render_scale.cpp`: en Android la escala empieza en 1x (720p). Mali es limitado por fill rate; 2x o más
   reduce los FPS sin que se note tanto en un teléfono.
-- `native-android/`: CMake de Android. Excluye `deterministic_replay.cpp`, que incluye `Windows.h` sin guarda.
+- `native-android/`: CMake de Android con la misma lista de fuentes que el build de escritorio.
+- Dependencias de Windows que se quitaron o se guardaron para Android: `deterministic_replay.cpp` (`Windows.h` y
+  `GetCurrentThreadId`, ahora con un helper portable), `input_backend.cpp` (XInput; en Android se usa SDL),
+  `display_sync.cpp` (`guest_frames` fuera de la guarda de Windows), `crt_compat.cpp` (SSE de x86).
 
 ## Mali: qué se cubre y qué queda por comprobar
 

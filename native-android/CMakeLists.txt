@@ -46,8 +46,7 @@ target_include_directories(pvz_recomp PRIVATE ${PVZ_GEN_DIR} ${PVZ_ROOT})
 target_link_libraries(pvz_recomp PRIVATE rex::runtime)
 rexglue_apply_target_settings(pvz_recomp)
 
-# The game's own sources: the desktop list minus deterministic_replay.cpp (it includes Windows.h unguarded).
-# Everything else compiles on Android: the Windows parts sit behind _WIN32 with working non-Windows branches.
+# The game's own sources: the desktop list. The Windows parts sit behind _WIN32 with non-Windows branches.
 set(PVZ_SOURCES
     src/native/b001_widget.cpp
     src/native/b002_gamepad.cpp
@@ -75,6 +74,7 @@ set(PVZ_SOURCES
     src/hitch_profiler.cpp
     src/input_replay.cpp
     src/state_dump.cpp
+    src/deterministic_replay.cpp
     src/replay_fixtures.cpp
     src/input_backend.cpp
     src/windows_identity.cpp
