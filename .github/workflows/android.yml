@@ -9,7 +9,8 @@
 # Secrets (Settings > Secrets and variables > Actions):
 #   PVZ_XEX_URL        direct download URL of your own default.xex, private (it works as a credential)
 #   PVZ_XEX_TOKEN      optional: Authorization token, if the URL needs one
-#   PVZ_KEYSTORE_B64, PVZ_KEYSTORE_PASSWORD, PVZ_KEY_ALIAS, PVZ_KEY_PASSWORD   optional, to sign the APK
+#   PVZ_KEYSTORE_B64, PVZ_KEYSTORE_PASSWORD, PVZ_KEY_ALIAS, PVZ_KEY_PASSWORD   to sign the APK with a fixed key.
+#     Without them every run signs with a new temporary key, and the phone must uninstall before each install.
 #
 # No game files are in this repository. The APK contains none either: the player imports their own package.
 name: Android APK (PvZ, ReXGlue v0.10)
@@ -322,6 +323,9 @@ jobs:
 
       - name: Build the APK (signed)
         env:
+          # A higher versionCode on every run lets the new APK install over the old one (same signing key).
+          PVZ_VERSION_CODE: ${{ github.run_number }}
+          PVZ_VERSION_NAME: "0.7.0-android.${{ github.run_number }}"
           PVZ_KEYSTORE_B64: ${{ secrets.PVZ_KEYSTORE_B64 }}
           PVZ_KEYSTORE_PASSWORD: ${{ secrets.PVZ_KEYSTORE_PASSWORD }}
           PVZ_KEY_ALIAS: ${{ secrets.PVZ_KEY_ALIAS }}
