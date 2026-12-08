@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <b>The Xbox 360 version of Plants vs. Zombies, running natively on Windows, with a mouse.</b><br>
+  <b>The Xbox 360 version of Plants vs. Zombies, running natively on Android.</b><br>
   <a href="README.ru.md">Читать на русском</a>
 </p>
 
@@ -15,11 +15,11 @@ got. Its only drawback was that it lived on a console.
 
 This project is a static recompilation of that release. The original PowerPC code was
 translated to x86-64 with [ReXGlue](https://github.com/rexglue/rexglue-sdk) and runs as
-a regular Windows program, without an emulator underneath. On top of it, the game learned
+a regular Android app, without an emulator underneath. On top of it, the game learned
 to work with a mouse: menus, the lawn, every mini-game and the multiplayer modes.
 
 **No game files are included.** You need your own copy of the Xbox 360 game: the XBLA
-package or a disc image. The program reads them on first launch.
+package or a disc image. The app reads them on first launch.
 
 > Version **0.7.0** is a beta. It is playable from start to finish, but rough edges remain.
 > See [Known issues](#known-issues).
