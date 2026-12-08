@@ -1,0 +1,26 @@
+From 97ed3971f4b2de7a2bca2e4d0ea61c0a131dc004 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Tue, 8 Dec 2026 19:26:49 +0000
+Subject: [PATCH] Android: Mali, geometryShader not required by default
+
+---
+ src/ui/vulkan/vulkan_device.cpp | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/src/ui/vulkan/vulkan_device.cpp b/src/ui/vulkan/vulkan_device.cpp
+index 9e308c7..928ebfa 100644
+--- a/src/ui/vulkan/vulkan_device.cpp
++++ b/src/ui/vulkan/vulkan_device.cpp
+@@ -32,7 +32,8 @@ REXCVAR_DEFINE_BOOL(vulkan_require_vertex_pipeline_stores_and_atomics, true, "UI
+     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+ // Apple Silicon / MoltenVK does not expose geometryShader or fillModeNonSolid;
+ // default both to false on macOS so the device can still be selected.
+-REXCVAR_DEFINE_BOOL(vulkan_require_geometry_shader, !REX_PLATFORM_MAC, "UI/Vulkan",
++// Many Mali drivers do not expose geometryShader: Android falls back to the primitive emulation paths.
++REXCVAR_DEFINE_BOOL(vulkan_require_geometry_shader, !REX_PLATFORM_MAC && !REX_PLATFORM_ANDROID, "UI/Vulkan",
+                     "Require geometryShader support for Vulkan GPU emulation (disable to allow "
+                     "fallback primitive emulation paths)")
+     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+-- 
+2.43.0
+

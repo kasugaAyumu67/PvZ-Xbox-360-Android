@@ -1,0 +1,30 @@
+From 7e10f354d66357e4d70f11dbf62445d6b4ec1281 Mon Sep 17 00:00:00 2001
+From: ewj <ewj@local>
+Date: Mon, 7 Dec 2026 16:44:25 +0000
+Subject: [PATCH] Android: log the first vertex memexport draws skipped on Mali
+ (diagnostic)
+
+---
+ src/graphics/vulkan/command_processor.cpp | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/src/graphics/vulkan/command_processor.cpp b/src/graphics/vulkan/command_processor.cpp
+index 7f042ac..af0bd97 100644
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -3638,6 +3638,12 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, uint32_t
+ #if REX_PLATFORM_ANDROID
+       // Mali has no vertex-stage stores: skip the vertex memexport (the SPIR-V translator
+       // already drops those exports for such devices) instead of failing the draw.
++      // Diagnostic (EWJ): count and log the first skipped vertex memexport draws.
++      static uint32_t ewj_skipped_memexport_draws = 0;
++      if (ewj_skipped_memexport_draws++ < 16) {
++        REXGPU_WARN("Vertex memexport draw skipped (eM mask 0x{:02X}, skip #{})",
++                    vertex_shader->memexport_eM_written(), ewj_skipped_memexport_draws);
++      }
+       memexport_used_vertex = false;
+ #else
+       REXGPU_ERROR(
+-- 
+2.43.0
+

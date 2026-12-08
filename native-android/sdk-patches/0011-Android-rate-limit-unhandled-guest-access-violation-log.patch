@@ -1,0 +1,55 @@
+From 4854adb869473d2b3d8281ca4194ce3b3308bb5f Mon Sep 17 00:00:00 2001
+From: ewj <a@b>
+Date: Tue, 8 Dec 2026 00:47:07 +0000
+Subject: [PATCH] Android (EWJ): rate-limit the unhandled guest access
+ violation log
+
+A guest fault that is retried fires this path on every access. On the
+Poco the flood (about 13k lines per second) rotated the log files and
+removed the first faults. Log the first 64 and then one line per 4096,
+with the running count. Android only; desktop unchanged.
+---
+ src/system/xmemory.cpp | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+
+diff --git a/src/system/xmemory.cpp b/src/system/xmemory.cpp
+index 76cc877..15b7039 100644
+--- a/src/system/xmemory.cpp
++++ b/src/system/xmemory.cpp
+@@ -10,6 +10,7 @@
+  */
+ 
+ #include <algorithm>
++#include <atomic>
+ #include <cstring>
+ #include <utility>
+ 
+@@ -543,10 +544,25 @@ bool Memory::AccessViolationCallback(std::unique_lock<std::recursive_mutex> glob
+   uint32_t virtual_address = HostToGuestVirtual(host_address);
+   BaseHeap* heap = LookupHeap(virtual_address);
+   if (!heap || heap->heap_type() != memory::HeapType::kGuestPhysical) {
++#if REX_PLATFORM_ANDROID
++    // EWJ: a fault the guest keeps retrying fires this path on every access, and
++    // the flood rotated the log files and lost the first faults. Log the first 64
++    // and then one line per 4096, with the running count.
++    static std::atomic<uint32_t> ewj_unhandled_count{0};
++    const uint32_t ewj_count = ewj_unhandled_count.fetch_add(1) + 1;
++    if (ewj_count <= 64 || (ewj_count & 4095) == 0) {
++      REXSYS_ERROR(
++          "Unhandled guest access violation: {} of guest 0x{:08X} (host 0x{:016X}) on thread "
++          "0x{:X} (#{})",
++          is_write ? "write" : "read", virtual_address, reinterpret_cast<uintptr_t>(host_address),
++          rex::thread::current_thread_id(), ewj_count);
++    }
++#else
+     REXSYS_ERROR(
+         "Unhandled guest access violation: {} of guest 0x{:08X} (host 0x{:016X}) on thread 0x{:X}",
+         is_write ? "write" : "read", virtual_address, reinterpret_cast<uintptr_t>(host_address),
+         rex::thread::current_thread_id());
++#endif
+     return false;
+   }
+ 
+-- 
+2.43.0
+

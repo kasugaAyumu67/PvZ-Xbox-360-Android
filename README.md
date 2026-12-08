@@ -1,2 +1,184 @@
-# PvZ Xbox 360 Android 
-Port of the pc xbox 360 recomp of Plants vs Zombies for android
+<p align="center">
+  <img src="docs/images/logo.png" alt="Plants vs. Zombies: Console Edition" width="460">
+</p>
+
+<p align="center">
+  <b>The Xbox 360 version of Plants vs. Zombies, running natively on Windows, with a mouse.</b><br>
+  <a href="README.ru.md">Читать на русском</a>
+</p>
+
+---
+
+The Xbox Live Arcade release of Plants vs. Zombies was the "deluxe" console edition:
+local Versus, two-player Co-op, extra mini-games and a few things the PC version never
+got. Its only drawback was that it lived on a console.
+
+This project is a static recompilation of that release. The original PowerPC code was
+translated to x86-64 with [ReXGlue](https://github.com/rexglue/rexglue-sdk) and runs as
+a regular Windows program, without an emulator underneath. On top of it, the game learned
+to work with a mouse: menus, the lawn, every mini-game and the multiplayer modes.
+
+**No game files are included.** You need your own copy of the Xbox 360 game: the XBLA
+package or a disc image. The program reads them on first launch.
+
+> Version **0.7.0** is a beta. It is playable from start to finish, but rough edges remain.
+> See [Known issues](#known-issues).
+
+## Screenshots
+
+<table>
+  <tr>
+    <td><img src="docs/images/screenshots/main-menu.jpg" alt="Main menu"></td>
+    <td><img src="docs/images/screenshots/survival-pool.jpg" alt="Survival: Pool"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/screenshots/raining-seeds.jpg" alt="It's Raining Seeds"></td>
+    <td><img src="docs/images/screenshots/heavy-weapon.jpg" alt="Heavy Weapon"></td>
+  </tr>
+</table>
+
+## What you get
+
+- **The whole console game.** Adventure, every mini-game, puzzle and survival mode, Zen
+  Garden, Crazy Dave's shop, the Almanac, the Tree of Wisdom and Heavy Weapon. Nothing is cut.
+- **Real mouse controls in two flavours:**
+  - **PC mode** works the way the PC game does: click a seed packet, then a tile; click
+    the sun to collect it.
+  - **Console mode** keeps the Xbox logic: the cursor snaps to tiles and the wheel cycles
+    seed packets.
+
+  You can switch modes at any time in *Options → PC Settings*.
+- **Local Versus and Co-op with a mouse and a gamepad.** One player takes the mouse, the
+  other a controller. Menus belong to player 1's device, so nobody steals the pause menu.
+- **Gamepads work as on the console,** and switching between the mouse and the gamepad
+  happens on the fly. DualShock glyphs are supported (see below).
+- **Bonus mini-games.** Finish every regular mini-game and a *Bonus Games* page opens with
+  the hidden modes left in the game's data.
+- **Smooth frame pacing.** With VSync the game follows your display up to 100 Hz.
+  Frames are not doubled, so there is no judder on 75 Hz or 100 Hz monitors.
+- **Easy setup.** On first launch, point it at your game package or a disc `.iso` and it
+  imports and checks the files itself. A disc copy unlocks the full game right away.
+- **Six languages.** English, German, Spanish, French, Italian and Japanese, from the
+  game's own language packs. Pick one in *Options → PC Settings → Language*; it applies
+  on the next launch. The port's own buttons, mouse hints and menus follow it too.
+- **Sharper picture.** The game renders at 2x, 3x or 4x its 1280x720 frame. *Auto* picks
+  the size from your display (2560x1440 for 1080p and 1440p, 3840x2160 for 4K) and scales
+  it down to the window. Change it in *Options → PC Settings → Resolution*; it applies on
+  the next launch.
+- **Keyboard shortcuts.** `1`–`9` and `0` take seed packets, `X` the shovel. Every key,
+  including pause and screenshot, can be changed in *Options → PC Settings → Keyboard*.
+- **Small PC touches.** A quit confirmation, achievements and cheat codes in a PC menu,
+  `Escape` for pause, and a "Skip" button on the credits.
+
+## Getting started
+
+1. Download the latest archive from [Releases](../../releases) and unpack it anywhere.
+2. Run `Start.bat`.
+3. The **Game Files** window appears. Choose either:
+   - the XBLA package from your Xbox storage (folder `584109FF\000D0000`), or
+   - an Xbox 360 disc image (`.iso`) that contains the game.
+4. The files are checked and copied once. With a package, you are then asked whether it is
+   your purchased full version; trial and full version use the same package. A disc always
+   means the full game.
+
+Supported game build: TitleID `584109FF`, version `0.0.1.4`. Other builds are rejected,
+because the recompiled code is tied to this exact executable.
+
+### Controls
+
+| | PC mode | Console mode |
+|---|---|---|
+| Left button | pick a seed / plant / collect | plant / collect |
+| Right button | cancel what you hold | dig up (hold) |
+| Wheel | — | cycle seed packets |
+| Middle button | — | butter a zombie (Co-op) |
+| `1`–`9`, `0` | pick up (or put back) seed packet 1–10 | select seed packet 1–10 |
+| `X` | pick up (or put back) the shovel | dig up (hold) |
+| `Escape` | pause | pause |
+| `F12` | screenshot (PNG in `screenshots`) | screenshot |
+
+Keys can be changed in *Options → PC Settings → Keyboard*. Saves and settings live in
+`runtime-data\user`.
+
+## Known issues
+
+These are the problems we know about in 0.7.0:
+
+- **No online features.** Leaderboards, Xbox LIVE mail and friends' houses need LIVE; the
+  game explains this instead of failing. Survival Endless has no local leaderboard yet.
+- **Zombiquarium:** thin dark lines flash around the *Menu* button for a frame or two on
+  hover. This looks like a renderer edge case, not a game bug.
+- **The first-run import window is in English**, as are the rare file-check errors of the
+  in-game unlock. Everything else the port adds follows the game language.
+- **I, Zombie:** very fast repeated clicks can occasionally miss a placement.
+- **Physical controllers** were tested less than the mouse. In particular, DualShock and
+  DualSense glyphs and two real gamepads in one match need more testing.
+- **DualShock glyphs** are drawn from the PS3 release's textures. The public archive does
+  not ship them, so Xbox glyphs are shown unless you extract them yourself
+  (`scripts/extract_ps3_controller_assets.py`).
+- **PS3 dumps cannot be used to play.** The port needs the Xbox executable; see
+  [docs/distribution.md](docs/distribution.md).
+- **Some tester reports are still open:** a speed-up at 100 FPS that we could not
+  reproduce. Gamepad auto-repeat in menus now runs at a fixed 100 Hz instead of the
+  frame rate; if you still see double steps, `--pvz_gamepad_repeat_fix=false` restores
+  the old behaviour for comparison.
+
+Found something else? Open an issue and attach the newest file from the `logs` folder.
+
+## Roadmap
+
+The long-term goal is the ultimate console edition of Plants vs. Zombies: everything
+the console releases offered, in one place, on the platforms you play on.
+
+**Done**
+- [x] Mouse controls for every screen and mode
+- [x] Local Versus and Co-op with a mouse + gamepad
+- [x] First-run import from an XBLA package or a disc image
+- [x] Choose the game language (English, German, Spanish, French, Italian, Japanese)
+- [x] PC additions (buttons, mouse hints, PC menus) in every game language
+- [x] Higher rendering resolutions (whole multiples of 720p, with Auto)
+- [x] Rebindable keyboard shortcuts, with seed packets on the digits and the shovel on `X`
+
+**Next**
+- [ ] Widescreen-friendly UI
+- [ ] PC-style mouse art (cursor, tool icons) instead of console leftovers
+- [ ] Local leaderboard for Survival Endless
+- [ ] Wider controller testing (DualSense, Switch Pro, two pads at once)
+- [ ] Fix the Zombiquarium hover artifact in the renderer
+
+**Later**
+- [ ] Online play: Versus and Co-op over the network, leaderboards, mail
+- [ ] Features from other console releases, such as Zombatar from the PS Vita version
+- [ ] macOS and Linux builds
+- [ ] Mobile (Android, iOS) and Nintendo Switch — under consideration, no promises
+- [ ] Release 1.0
+
+## Building from source
+
+You need Windows x64, Visual Studio 2022+ with the C++ workload, Clang/LLVM, CMake,
+Ninja and Python 3.10+. The game's code is generated from your own copy of the game, so
+the repository cannot be built without it.
+
+```powershell
+.\setup.ps1 -Build -Package 'C:\path\to\584109FF\000D0000\<package>'
+.\build.bat test
+```
+
+Technical notes, hook addresses and test reports are in [docs/](docs/). Start with
+[docs/technical-notes.md](docs/technical-notes.md).
+
+## AI assistance
+
+This project was built with the help of AI tools, mainly [Claude Code](https://claude.com/claude-code).
+They were used for reverse engineering, writing code and documentation, and testing.
+
+## Legal
+
+This is an unofficial fan project. It is not affiliated with or endorsed by PopCap Games,
+Electronic Arts or Microsoft. *Plants vs. Zombies* and its logo are trademarks of their
+owners. The repository and the release archives contain no game data. To play, you need a
+copy of the game you own.
+
+The recompiler and runtime are [ReXGlue](https://github.com/rexglue/rexglue-sdk), which
+builds on the [Xenia](https://xenia.jp) project. Their licenses are in
+[third_party/](third_party/) and in the release archive.

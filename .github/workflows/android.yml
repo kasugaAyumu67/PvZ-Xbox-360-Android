@@ -1,0 +1,359 @@
+# Android APK for Plants vs. Zombies: Console Edition on ReXGlue v0.10.0 (the same SDK and codegen as the desktop
+# build). Based on the Earthworm Jim HD workflow (ewj/.github/workflows/android.yml).
+#
+# Jobs:
+#   input  checks the secret and that default.xex is the supported build (fails in about a minute if not)
+#   sdk    builds ReXGlue v0.10.0 for Android (plus its patches) and SDL3 as a shared library; cached
+#   apk    translates the game, builds libmain.so and the APK
+#
+# Secrets (Settings > Secrets and variables > Actions):
+#   PVZ_XEX_URL        direct download URL of your own default.xex, private (it works as a credential)
+#   PVZ_XEX_TOKEN      optional: Authorization token, if the URL needs one
+#   PVZ_KEYSTORE_B64, PVZ_KEYSTORE_PASSWORD, PVZ_KEY_ALIAS, PVZ_KEY_PASSWORD   optional, to sign the APK
+#
+# No game files are in this repository. The APK contains none either: the player imports their own package.
+name: Android APK (PvZ, ReXGlue v0.10)
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["android-v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pvz-android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  REXGLUE_VERSION: "0.10.0"
+  NDK_VERSION: "r28c"   # NDK 28.2 (28.2.13676358); the numeric name gave HTTP 404 in nttld/setup-ndk
+  ANDROID_API: "29"     # minSdk of the app
+  ABI: "arm64-v8a"
+  ANDROID_STL: "c++_shared"
+  # Bump to rebuild the SDK cache (e.g. after changing how the SDK is built or its patches).
+  SDK_CACHE_REV: "pvz-sdl-1"
+  # Bump to force a new translation of the game (the generated code is cached).
+  CODEGEN_CACHE_REV: "1"
+
+jobs:
+  input:
+    name: Check secrets and default.xex
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download default.xex and check it
+        env:
+          XEX_URL: ${{ secrets.PVZ_XEX_URL }}
+          XEX_TOKEN: ${{ secrets.PVZ_XEX_TOKEN }}
+        run: |
+          test -n "$XEX_URL" || { echo "Falta el secreto PVZ_XEX_URL (URL de descarga de default.xex)"; exit 1; }
+          echo "::add-mask::$XEX_URL"
+          mkdir -p assets
+          if [ -n "$XEX_TOKEN" ]; then
+            echo "::add-mask::$XEX_TOKEN"
+            curl -fsSL -H "Authorization: Bearer $XEX_TOKEN" -o assets/default.xex "$XEX_URL" \
+              || { echo "La descarga de default.xex falló: la URL está caducada, mal copiada o el token no sirve"; exit 1; }
+          else
+            curl -fsSL -o assets/default.xex "$XEX_URL" \
+              || { echo "La descarga de default.xex falló: la URL está caducada o mal copiada"; exit 1; }
+          fi
+          want=$(jq -r .xex_sha256 config/game.lock.json)
+          got=$(sha256sum assets/default.xex | cut -d' ' -f1)
+          test "$got" = "$want" || { echo "SHA-256 de default.xex distinto del esperado (config/game.lock.json, versión 0.0.1.4)"; exit 1; }
+
+  sdk:
+    name: ReXGlue SDK for Android (cached)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache key for the SDK
+        id: key
+        run: echo "key=rexglue-v010-android-${REXGLUE_VERSION}-ndk-${NDK_VERSION}-api-${ANDROID_API}-${SDK_CACHE_REV}-${{ hashFiles('native-android/sdk-patches/**') }}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the SDK from the cache
+        id: sdkcache
+        uses: actions/cache@v4
+        with:
+          path: sdk-android
+          key: ${{ steps.key.outputs.key }}
+
+      - name: Install build tools
+        if: steps.sdkcache.outputs.cache-hit != 'true'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build cmake ccache
+
+      - uses: nttld/setup-ndk@v1
+        if: steps.sdkcache.outputs.cache-hit != 'true'
+        id: ndk
+        with:
+          ndk-version: ${{ env.NDK_VERSION }}
+
+      - name: Create the link stubs (libpthread.a, librt.a; bionic has them inside libc)
+        if: steps.sdkcache.outputs.cache-hit != 'true'
+        run: bash tools/android/make_link_stubs.sh "${{ steps.ndk.outputs.ndk-path }}" "$PWD/android-stubs"
+
+      - name: Check out ReXGlue v0.10.0 with submodules
+        if: steps.sdkcache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: rexglue/rexglue-sdk
+          ref: v${{ env.REXGLUE_VERSION }}
+          submodules: recursive
+          path: rexglue-sdk
+
+      - name: Apply the Android patches (git am, 12 patches)
+        if: steps.sdkcache.outputs.cache-hit != 'true'
+        run: |
+          cd rexglue-sdk
+          git -c user.name=ci -c user.email=ci@local am ../native-android/sdk-patches/*.patch
+          git log --oneline -n 12
+
+      - name: Configure and install the SDK
+        if: steps.sdkcache.outputs.cache-hit != 'true'
+        run: |
+          cmake -S rexglue-sdk -B sdk-build -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE=${{ steps.ndk.outputs.ndk-path }}/build/cmake/android.toolchain.cmake \
+            -DANDROID_ABI=$ABI -DANDROID_PLATFORM=android-$ANDROID_API -DANDROID_STL=$ANDROID_STL \
+            -DCMAKE_BUILD_TYPE=Release -DREXGLUE_ENABLE_TRACY=OFF \
+            -DCMAKE_SHARED_LINKER_FLAGS="-L$PWD/android-stubs" -DCMAKE_EXE_LINKER_FLAGS="-L$PWD/android-stubs" \
+            -DCMAKE_INSTALL_PREFIX=$PWD/sdk-android
+          cmake --build sdk-build -j "$(nproc)"
+          cmake --install sdk-build
+          # The game loads the GPU plugin from the APK's lib folder as librexgpu-xenos.so.
+          plugin=$(find sdk-build sdk-android -name '*rexgpu*xenos*.so' | head -1)
+          test -n "$plugin" || { echo "No se encontró el plugin Xenos"; find sdk-build sdk-android -name '*.so' | head -80; exit 1; }
+          if [ ! "$plugin" -ef sdk-android/lib/librexgpu-xenos.so ]; then
+            cp "$plugin" sdk-android/lib/librexgpu-xenos.so
+          fi
+          test -f sdk-android/lib/librexgpu-xenos.so
+
+      # SDLActivity needs SDL as a shared library (its JNI functions live in it). The SDK builds SDL static, so
+      # SDL3 is built again from the SDK's copy of the source, as a standalone project, into the same prefix.
+      - name: Build SDL3 as a shared library
+        if: steps.sdkcache.outputs.cache-hit != 'true'
+        run: |
+          test -f rexglue-sdk/thirdparty/sdl3/CMakeLists.txt || { echo "No está el código de SDL3 en el SDK (thirdparty/sdl3)"; exit 1; }
+          cmake -S rexglue-sdk/thirdparty/sdl3 -B sdl3-shared-build -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE=${{ steps.ndk.outputs.ndk-path }}/build/cmake/android.toolchain.cmake \
+            -DANDROID_ABI=$ABI -DANDROID_PLATFORM=android-$ANDROID_API -DANDROID_STL=$ANDROID_STL \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TESTS=OFF -DSDL_TEST_LIBRARY=OFF -DSDL_EXAMPLES=OFF \
+            -DCMAKE_SHARED_LINKER_FLAGS="-L$PWD/android-stubs" \
+            -DCMAKE_INSTALL_PREFIX=$PWD/sdk-android
+          cmake --build sdl3-shared-build -j "$(nproc)"
+          cmake --install sdl3-shared-build
+
+      - name: Export SDL3's Java side from the SDK source (SDLActivity)
+        if: steps.sdkcache.outputs.cache-hit != 'true'
+        run: |
+          f=$(find rexglue-sdk -path '*org/libsdl/app/SDLActivity.java' | head -1)
+          test -n "$f" || { echo "No se encuentra SDLActivity.java en el SDK"; exit 1; }
+          javaroot=$(realpath "$(dirname "$f")/../../..")
+          mkdir -p sdk-android/sdl-java
+          cp -r "$javaroot/." sdk-android/sdl-java/
+          test -f sdk-android/sdl-java/org/libsdl/app/SDLActivity.java
+
+      - name: Check the SDK's libraries
+        run: |
+          find sdk-android -name 'libSDL3.so' | grep -q . || { echo "libSDL3.so no está en la instalación del SDK"; exit 1; }
+          find sdk-android -name 'librexruntime.so' | grep -q . || { echo "librexruntime.so no está en la instalación del SDK"; exit 1; }
+
+  apk:
+    name: Build the APK
+    needs: [input, sdk]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download default.xex and check it
+        env:
+          XEX_URL: ${{ secrets.PVZ_XEX_URL }}
+          XEX_TOKEN: ${{ secrets.PVZ_XEX_TOKEN }}
+        run: |
+          echo "::add-mask::$XEX_URL"
+          mkdir -p assets
+          if [ -n "$XEX_TOKEN" ]; then
+            echo "::add-mask::$XEX_TOKEN"
+            curl -fsSL -H "Authorization: Bearer $XEX_TOKEN" -o assets/default.xex "$XEX_URL"
+          else
+            curl -fsSL -o assets/default.xex "$XEX_URL"
+          fi
+          want=$(jq -r .xex_sha256 config/game.lock.json)
+          test "$(sha256sum assets/default.xex | cut -d' ' -f1)" = "$want"
+
+      - name: Cache key for the generated game code
+        id: gkey
+        run: echo "key=codegen-pvz-${REXGLUE_VERSION}-${CODEGEN_CACHE_REV}-${{ hashFiles('pvz_manifest.toml', 'config/analysis.toml', 'config/game.lock.json') }}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the generated game code (translated before)
+        id: gen
+        uses: actions/cache/restore@v4
+        with:
+          path: generated/default
+          key: ${{ steps.gkey.outputs.key }}
+
+      - name: Host ReXGlue v0.10.0 (codegen runs on this machine)
+        run: |
+          mkdir -p tools/rexglue
+          wget -q -O /tmp/rexglue-linux.zip \
+            "https://github.com/rexglue/rexglue-sdk/releases/download/v${REXGLUE_VERSION}/rexglue-sdk-${REXGLUE_VERSION}-linux-amd64.zip" \
+            || { echo "No se encontró el paquete host de ReXGlue ${REXGLUE_VERSION} para Linux"; exit 1; }
+          unzip -q /tmp/rexglue-linux.zip -d tools/rexglue
+          chmod +x "$(find tools/rexglue -name rexglue -type f | head -1)"
+
+      - name: Install build tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build cmake ccache jq
+
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: ${{ env.NDK_VERSION }}
+
+      - name: Cache key for the SDK
+        id: key
+        run: echo "key=rexglue-v010-android-${REXGLUE_VERSION}-ndk-${NDK_VERSION}-api-${ANDROID_API}-${SDK_CACHE_REV}-${{ hashFiles('native-android/sdk-patches/**') }}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the SDK (built by the sdk job)
+        uses: actions/cache/restore@v4
+        with:
+          path: sdk-android
+          key: ${{ steps.key.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: Create the link stubs (libpthread.a, librt.a)
+        run: bash tools/android/make_link_stubs.sh "${{ steps.ndk.outputs.ndk-path }}" "$PWD/android-stubs"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Translate the game (codegen, desktop manifest)
+        if: steps.gen.outputs.cache-hit != 'true'
+        timeout-minutes: 45
+        run: |
+          host_rexglue=$PWD/$(find tools/rexglue -name rexglue -type f | head -1)
+          set -o pipefail
+          rc=0
+          timeout --signal=KILL 2700 "$host_rexglue" codegen pvz_manifest.toml 2>&1 | tee codegen.log || rc=$?
+          if [ "$rc" -ne 0 ]; then
+            echo "codegen failed with exit code $rc (see codegen.log, uploaded below)"; exit "$rc"
+          fi
+
+      - name: Save the generated game code to the cache
+        if: success() && steps.gen.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: generated/default
+          key: ${{ steps.gkey.outputs.key }}
+
+      - name: Upload the codegen log (when translating failed)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: codegen-log
+          path: codegen.log
+          if-no-files-found: ignore
+
+      - name: Restore the compiler cache for the game
+        uses: actions/cache/restore@v4
+        with:
+          path: .ccache-game
+          key: ccache-game-${{ github.run_id }}
+          restore-keys: |
+            ccache-game-
+
+      - name: Build the native library (libmain.so)
+        timeout-minutes: 90
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.ccache-game
+          CCACHE_BASEDIR: ${{ github.workspace }}
+          CCACHE_MAXSIZE: "3G"
+        run: |
+          host_rexglue=$PWD/$(find tools/rexglue -name rexglue -type f | head -1)
+          cmake -S native-android -B native-android/out -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE=${{ steps.ndk.outputs.ndk-path }}/build/cmake/android.toolchain.cmake \
+            -DANDROID_ABI=$ABI -DANDROID_PLATFORM=android-$ANDROID_API -DANDROID_STL=$ANDROID_STL \
+            -DCMAKE_BUILD_TYPE=Release \
+            -Drexglue_DIR=$PWD/sdk-android/lib/cmake/rexglue \
+            -DCMAKE_FIND_ROOT_PATH=$PWD/sdk-android \
+            -DREXGLUE_HOST_TOOL="$host_rexglue" \
+            -DCMAKE_SHARED_LINKER_FLAGS="-L$PWD/android-stubs" -DCMAKE_EXE_LINKER_FLAGS="-L$PWD/android-stubs" \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --build native-android/out --target pvz -j "$(nproc)" -- -v
+          ccache -s
+          lib=$(find native-android/out -name libmain.so | head -1)
+          test -n "$lib" || { echo "No se generó libmain.so"; exit 1; }
+          nm_tool="$(find "${{ steps.ndk.outputs.ndk-path }}" -name llvm-nm -path '*linux-x86_64/bin*' | head -1)"
+          "$nm_tool" -D --defined-only "$lib" | grep -q ' T SDL_main$' || { echo "libmain.so no exporta SDL_main"; exit 1; }
+          JNI=android-app/app/src/main/jniLibs/$ABI
+          mkdir -p "$JNI"
+          cp "$lib" "$JNI"/
+          find sdk-android -name 'lib*.so' -exec cp -n {} "$JNI"/ \;
+          cp -n "${{ steps.ndk.outputs.ndk-path }}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" "$JNI"/
+          test -f "$JNI/librexgpu-xenos.so" || { echo "Falta librexgpu-xenos.so en el APK"; exit 1; }
+          ls -la "$JNI"
+
+      - name: Upload the unstripped libmain.so (debugging)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pvz-libmain-unstripped
+          path: native-android/out/**/libmain.so
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Save the compiler cache (also when the build failed)
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .ccache-game
+          key: ccache-game-${{ github.run_id }}
+
+      - name: Build the APK (signed)
+        env:
+          PVZ_KEYSTORE_B64: ${{ secrets.PVZ_KEYSTORE_B64 }}
+          PVZ_KEYSTORE_PASSWORD: ${{ secrets.PVZ_KEYSTORE_PASSWORD }}
+          PVZ_KEY_ALIAS: ${{ secrets.PVZ_KEY_ALIAS }}
+          PVZ_KEY_PASSWORD: ${{ secrets.PVZ_KEY_PASSWORD }}
+        run: |
+          if [ -n "$PVZ_KEYSTORE_B64" ]; then
+            echo "$PVZ_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            export PVZ_KEYSTORE="$RUNNER_TEMP/release.jks"
+            export PVZ_KEY_ALIAS="${PVZ_KEY_ALIAS:?falta el secreto PVZ_KEY_ALIAS}"
+            export PVZ_KEYSTORE_PASSWORD="${PVZ_KEYSTORE_PASSWORD:?falta el secreto PVZ_KEYSTORE_PASSWORD}"
+            export PVZ_KEY_PASSWORD="${PVZ_KEY_PASSWORD:?falta el secreto PVZ_KEY_PASSWORD}"
+          else
+            export PVZ_KEYSTORE="$RUNNER_TEMP/release.jks"
+            export PVZ_KEYSTORE_PASSWORD="pvz-ci-$(date +%s)"
+            export PVZ_KEY_PASSWORD="$PVZ_KEYSTORE_PASSWORD"
+            export PVZ_KEY_ALIAS="pvz"
+            keytool -genkeypair -keystore "$PVZ_KEYSTORE" -storepass "$PVZ_KEYSTORE_PASSWORD" \
+              -keypass "$PVZ_KEY_PASSWORD" -alias "$PVZ_KEY_ALIAS" -keyalg RSA -keysize 2048 \
+              -validity 10000 -dname "CN=Plants vs Zombies CI" >/dev/null
+            echo "::warning::Sin secretos de firma: se firma con una clave temporal de esta ejecución."
+          fi
+          gradle -p android-app --no-daemon -Psdl.java.dir="$PWD/sdk-android/sdl-java" assembleRelease
+
+      - name: Verify the APK signature
+        run: |
+          apk=$(ls android-app/app/build/outputs/apk/release/*.apk | head -1)
+          test -n "$apk" || { echo "No hay APK"; exit 1; }
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort | tail -1)
+          "$apksigner" verify --print-certs "$apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pvz-android-apk
+          path: android-app/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error

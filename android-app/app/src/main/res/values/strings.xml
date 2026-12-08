@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Plants vs. Zombies</string>
+    <string name="intro">Esta app no incluye datos del juego. Necesitas tu propia copia: el paquete XBLA o una imagen de disco (.iso) de Xbox 360.</string>
+    <string name="pick_package">Elegir paquete del juego</string>
+    <string name="play">Jugar</string>
+    <string name="status_empty">Todavía no has elegido el paquete del juego.</string>
+    <string name="status_installed">El juego está instalado. Pulsa Jugar.</string>
+    <string name="status_copying">Copiando el paquete…</string>
+    <string name="status_ready">Paquete listo. Pulsa Jugar: el juego lo comprueba e instala la primera vez.</string>
+    <string name="status_copy_failed">No se pudo copiar el paquete. Revisa el espacio libre y vuelve a elegirlo.</string>
+</resources>

@@ -1,0 +1,95 @@
+From b100c309aa70744445ad53c651c390501a4b8937 Mon Sep 17 00:00:00 2001
+From: ewj <ewj@local>
+Date: Mon, 7 Dec 2026 16:10:58 +0000
+Subject: [PATCH] Android: Mali without vertexPipelineStoresAndAtomics or
+ fillModeNonSolid keeps running
+
+Mali GPUs (Mali-G925 on the Poco X8 Pro Max, among others) don't expose
+vertexPipelineStoresAndAtomics or fillModeNonSolid. On Android the device is no
+longer rejected at selection, the command processor no longer fails init,
+vertex-shader memexport draws are skipped, and fillModeNonSolid defaults off
+(solid-fill fallback). Desktop behaviour unchanged.
+---
+ src/graphics/vulkan/command_processor.cpp | 13 ++++++++++++-
+ src/ui/vulkan/vulkan_device.cpp           | 13 ++++++++++++-
+ 2 files changed, 24 insertions(+), 2 deletions(-)
+
+diff --git a/src/graphics/vulkan/command_processor.cpp b/src/graphics/vulkan/command_processor.cpp
+index 001f36b..7f042ac 100644
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -930,10 +930,13 @@ bool VulkanCommandProcessor::SetupContext() {
+     return false;
+   }
+   if (!device_properties.vertexPipelineStoresAndAtomics) {
++#if !REX_PLATFORM_ANDROID
+     REXGPU_ERROR(
+         "Vulkan vertexPipelineStoresAndAtomics is required for GPU emulation and "
+         "D3D12 parity, but unsupported by the selected device");
+     return false;
++#endif
++    // Android: vertex memexport is skipped below (Mali drivers don't expose the feature).
+   }
+   if (!device_properties.geometryShader) {
+     if (REXCVAR_GET(vulkan_require_geometry_shader)) {
+@@ -3632,12 +3635,20 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, uint32_t
+   bool memexport_used_vertex = vertex_shader->memexport_eM_written() != 0;
+   if (memexport_used_vertex) {
+     if (!device_properties.vertexPipelineStoresAndAtomics) {
++#if REX_PLATFORM_ANDROID
++      // Mali has no vertex-stage stores: skip the vertex memexport (the SPIR-V translator
++      // already drops those exports for such devices) instead of failing the draw.
++      memexport_used_vertex = false;
++#else
+       REXGPU_ERROR(
+           "Vertex shader memexport draw encountered without "
+           "vertexPipelineStoresAndAtomics support");
+       return false;
++#endif
++    }
++    if (memexport_used_vertex) {
++      draw_util::AddMemExportRanges(regs, *vertex_shader, memexport_ranges_);
+     }
+-    draw_util::AddMemExportRanges(regs, *vertex_shader, memexport_ranges_);
+   }
+ 
+   // Pixel shader analysis.
+diff --git a/src/ui/vulkan/vulkan_device.cpp b/src/ui/vulkan/vulkan_device.cpp
+index 8197bb4..9e308c7 100644
+--- a/src/ui/vulkan/vulkan_device.cpp
++++ b/src/ui/vulkan/vulkan_device.cpp
+@@ -36,7 +36,9 @@ REXCVAR_DEFINE_BOOL(vulkan_require_geometry_shader, !REX_PLATFORM_MAC, "UI/Vulka
+                     "Require geometryShader support for Vulkan GPU emulation (disable to allow "
+                     "fallback primitive emulation paths)")
+     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+-REXCVAR_DEFINE_BOOL(vulkan_require_fill_mode_non_solid, !REX_PLATFORM_MAC, "UI/Vulkan",
++// Mali (Android) doesn't expose fillModeNonSolid either: default it off there, like on macOS, so the solid-fill
++// fallback for line and point polygon modes is used.
++REXCVAR_DEFINE_BOOL(vulkan_require_fill_mode_non_solid, !REX_PLATFORM_MAC && !REX_PLATFORM_ANDROID, "UI/Vulkan",
+                     "Require fillModeNonSolid support for Vulkan GPU emulation (disable to "
+                     "allow fallback to solid fill for line/point polygon modes)")
+     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+@@ -117,11 +119,20 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
+       return nullptr;
+     }
+     if (!supported_features.vertexPipelineStoresAndAtomics) {
++#if REX_PLATFORM_ANDROID
++      // Mali (and other mobile drivers) don't expose this feature. Keep the device: the
++      // vertex-shader memexport draws are skipped in command_processor instead.
++      REXLOG_WARN(
++          "Vulkan device '{}' doesn't support vertexPipelineStoresAndAtomics; vertex "
++          "shader memory export will be skipped",
++          properties.deviceName);
++#else
+       REXLOG_WARN(
+           "Vulkan device '{}' doesn't support vertexPipelineStoresAndAtomics, which "
+           "is required for Vulkan GPU emulation parity",
+           properties.deviceName);
+       return nullptr;
++#endif
+     }
+     if (REXCVAR_GET(vulkan_require_geometry_shader) && !supported_features.geometryShader) {
+       REXLOG_WARN(
+-- 
+2.43.0
+

@@ -1,0 +1,81 @@
+From 9a07112620398b347dd8d5f6c59f75f83bca4b55 Mon Sep 17 00:00:00 2001
+From: ewj <ewj@local>
+Date: Mon, 7 Dec 2026 18:53:14 +0000
+Subject: [PATCH] Diagnostic: name the guest fault's host pc and write
+ last-fault.txt
+
+---
+ src/system/mmio_handler.cpp | 43 +++++++++++++++++++++++++++++++++++++
+ 1 file changed, 43 insertions(+)
+
+diff --git a/src/system/mmio_handler.cpp b/src/system/mmio_handler.cpp
+index 2b93005..f4103f5 100644
+--- a/src/system/mmio_handler.cpp
++++ b/src/system/mmio_handler.cpp
+@@ -20,6 +20,12 @@
+ #include <rex/platform.h>
+ #include <rex/system/mmio_handler.h>
+ #include <rex/types.h>
++#if defined(__ANDROID__)
++#include <dlfcn.h>
++#endif
++#include <cstdio>
++#include <cstdlib>
++#include <string>
+ 
+ using namespace rex::arch;
+ 
+@@ -368,6 +374,42 @@ bool MMIOHandler::ExceptionCallbackThunk(arch::Exception* ex, void* data) {
+   return reinterpret_cast<MMIOHandler*>(data)->ExceptionCallback(ex);
+ }
+ 
++// Diagnostic (EWJ). Reports a guest access violation with no MMIO range: the host pc is named by dladdr (the
++// generated functions are exported weak symbols, sub_XXXXXXXX), and the first faults, then one per 1000, are
++// written to last-fault.txt in the app folder (REX_APP_FOLDER), which the launcher shows on the next start.
++namespace {
++void EwjReportGuestFault(uintptr_t pc, uint32_t guest_address, bool is_write) {
++  static uint32_t count = 0;
++  ++count;
++  if (count > 64 && count % 1000 != 0) return;
++  const char* name = "?";
++  uintptr_t offset = 0;
++#if defined(__ANDROID__)
++  Dl_info info{};
++  if (dladdr(reinterpret_cast<void*>(pc), &info) && info.dli_sname) {
++    name = info.dli_sname;
++    offset = pc - reinterpret_cast<uintptr_t>(info.dli_saddr);
++  }
++  if (const char* folder = std::getenv("REX_APP_FOLDER"); folder && *folder) {
++    const std::string path = std::string(folder) + "/last-fault.txt";
++    if (FILE* f = std::fopen(path.c_str(), "w")) {
++      std::fprintf(f,
++                   "Acceso a memoria inválido en el juego\n"
++                   "%s, dirección del juego 0x%08X\n"
++                   "Dentro de: %s+0x%zX\n"
++                   "Fallos contados: %u\n",
++                   is_write ? "escritura" : "lectura", guest_address, name, size_t(offset), count);
++      std::fclose(f);
++    }
++  }
++#else
++  (void)guest_address;
++  (void)is_write;
++#endif
++  REXLOG_ERROR("Guest access violation at host pc {:#x} ({}+{:#x}), #{}", pc, name, size_t(offset), count);
++}
++}  // namespace
++
+ bool MMIOHandler::ExceptionCallback(arch::Exception* ex) {
+   if (ex->code() != arch::Exception::Code::kAccessViolation) {
+     return false;
+@@ -416,6 +458,7 @@ bool MMIOHandler::ExceptionCallback(arch::Exception* ex) {
+     }
+     // The address is not found within any range, so either a write watch or an
+     // actual access violation.
++    EwjReportGuestFault(ex->pc(), fault_guest_virtual_address, is_write);
+     if (access_violation_callback_) {
+       return access_violation_callback_(std::move(lock), access_violation_callback_context_,
+                                         fault_host_address, is_write);
+-- 
+2.43.0
+
