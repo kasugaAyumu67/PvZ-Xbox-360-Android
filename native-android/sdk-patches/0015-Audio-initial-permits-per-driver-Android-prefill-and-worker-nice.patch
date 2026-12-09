@@ -1,0 +1,181 @@
+From 79d2dd91980105aac1a6826fdc4a93fff97017e9 Mon Sep 17 00:00:00 2001
+From: pvz-port <pvz-port@local>
+Date: Wed, 9 Dec 2026 01:54:23 +0000
+Subject: [PATCH] Audio: initial permits per driver, Android prefill and worker nice
+
+---
+ include/rex/audio/audio_driver.h |  9 +++++
+ include/rex/audio/audio_system.h |  4 +++
+ src/audio/audio_driver.cpp       | 13 +++++++-
+ src/audio/audio_system.cpp       | 56 +++++++++++++++++++++++++++++---
+ 4 files changed, 76 insertions(+), 6 deletions(-)
+
+diff --git a/include/rex/audio/audio_driver.h b/include/rex/audio/audio_driver.h
+index 37ccbf2..aecac5c 100644
+--- a/include/rex/audio/audio_driver.h
++++ b/include/rex/audio/audio_driver.h
+@@ -23,12 +23,21 @@ class AudioDriver {
+ 
+   virtual void SubmitFrame(uint32_t samples_ptr) = 0;
+ 
++  // The semaphore permits released for this client before its driver was created. Each permit is one guest frame the
++  // worker may make, so a driver that counts the permits it has handed out starts from this value.
++  uint32_t initial_permits() const { return initial_permits_; }
++
++  // Called by AudioSystem::RegisterClient and Restore, just before CreateDriver. The next driver constructed takes the
++  // value as its initial_permits() and the pending value is cleared.
++  static void SetPendingInitialPermits(uint32_t count);
++
+  protected:
+   inline uint8_t* TranslatePhysical(uint32_t guest_address) const {
+     return memory_->TranslatePhysical(guest_address);
+   }
+ 
+   memory::Memory* memory_ = nullptr;
++  uint32_t initial_permits_ = 0;
+ };
+ 
+ }  // namespace rex::audio
+diff --git a/include/rex/audio/audio_system.h b/include/rex/audio/audio_system.h
+index 33fd32c..3795fef 100644
+--- a/include/rex/audio/audio_system.h
++++ b/include/rex/audio/audio_system.h
+@@ -72,6 +72,10 @@ class AudioSystem : public system::IAudioSystem {
+   runtime::FunctionDispatcher* function_dispatcher_ = nullptr;
+   std::unique_ptr<XmaDecoder> xma_decoder_;
+   uint32_t queued_frames_;
++  // The permits released to each client when it registers. Every platform but Android releases the whole queue
++  // (queued_frames_), as before. On Android it is audio_android_prefill, clamped to the queue, so the game's audio
++  // starts with a few frames ready instead of running ahead. Set in the constructor.
++  uint32_t initial_permits_ = 0;
+ 
+   std::atomic<bool> worker_running_ = {false};
+   system::object_ref<system::XHostThread> worker_thread_;
+diff --git a/src/audio/audio_driver.cpp b/src/audio/audio_driver.cpp
+index f01eb6a..fc35d6b 100644
+--- a/src/audio/audio_driver.cpp
++++ b/src/audio/audio_driver.cpp
+@@ -11,9 +11,20 @@
+ 
+ #include <rex/audio/audio_driver.h>
+ 
++#include <atomic>
++
+ namespace rex::audio {
+ 
+-AudioDriver::AudioDriver(memory::Memory* memory) : memory_(memory) {}
++namespace {
++std::atomic<uint32_t> g_pending_initial_permits{0};
++}  // namespace
++
++void AudioDriver::SetPendingInitialPermits(uint32_t count) {
++  g_pending_initial_permits.store(count, std::memory_order_release);
++}
++
++AudioDriver::AudioDriver(memory::Memory* memory)
++    : memory_(memory), initial_permits_(g_pending_initial_permits.exchange(0, std::memory_order_acq_rel)) {}
+ 
+ AudioDriver::~AudioDriver() = default;
+ 
+diff --git a/src/audio/audio_system.cpp b/src/audio/audio_system.cpp
+index 7a711a8..8edc78c 100644
+--- a/src/audio/audio_system.cpp
++++ b/src/audio/audio_system.cpp
+@@ -23,11 +23,33 @@
+ #include <rex/system/thread_state.h>
+ #include <rex/thread.h>
+ #include <rex/cvar.h>
++#include <rex/platform.h>
++
++#include <algorithm>
++
++#if REX_PLATFORM_ANDROID
++#include <cerrno>
++#include <sys/resource.h>
++#include <sys/types.h>
++#include <unistd.h>
++#endif
+ 
+ REXCVAR_DEFINE_INT32(
+-    audio_maxqframes, 8, "Audio",
++    audio_maxqframes, REX_PLATFORM_ANDROID ? 32 : 8, "Audio",
+     "Max buffered audio frames (range 4-64). Lower reduces latency but may cause stuttering.");
+ 
++// Android: the game's audio frames are made only when the device takes one, so the queue starts empty and the device
++// gets a gap whenever the worker wakes late. This many frames are made ahead when playback starts (up to
++// audio_maxqframes). 0 elsewhere (no change).
++REXCVAR_DEFINE_INT32(audio_android_prefill, REX_PLATFORM_ANDROID ? 3 : 0, "Audio",
++                     "Android: audio frames the worker makes ahead when playback starts (0 = none, as before). "
++                     "Each frame is 5.33 ms; the queue depth also limits it (audio_maxqframes).");
++
++// Android: the Audio Worker at nice -16 (THREAD_PRIORITY_AUDIO), so the game's other threads do not delay its frames.
++// Whether the device grants it to an app is logged once.
++REXCVAR_DEFINE_BOOL(audio_android_nice, REX_PLATFORM_ANDROID ? true : false, "Audio",
++                    "Android: the Audio Worker thread at nice -16, so the game's other threads do not delay its frames.");
++
+ // As with normal Microsoft, there are like twelve different ways to access
+ // the audio APIs. Early games use XMA*() methods almost exclusively to touch
+ // decoders. Later games use XAudio*() and direct memory writes to the XMA
+@@ -56,6 +78,12 @@ AudioSystem::AudioSystem(runtime::FunctionDispatcher* function_dispatcher)
+       static_cast<uint32_t>(kMaximumQueuedFrames),
+       std::max(static_cast<uint32_t>(REXCVAR_GET(audio_maxqframes)), static_cast<uint32_t>(4)));
+ 
++#if REX_PLATFORM_ANDROID
++  initial_permits_ = std::min(queued_frames_, static_cast<uint32_t>(std::max(REXCVAR_GET(audio_android_prefill), 0)));
++#else
++  initial_permits_ = queued_frames_;
++#endif
++
+   for (size_t i = 0; i < kMaximumClientCount; ++i) {
+     client_semaphores_[i] = rex::thread::Semaphore::Create(0, queued_frames_);
+     assert_not_null(client_semaphores_[i]);
+@@ -97,6 +125,16 @@ X_STATUS AudioSystem::Setup(system::KernelState* kernel_state) {
+ }
+ 
+ void AudioSystem::WorkerThreadMain() {
++#if REX_PLATFORM_ANDROID
++  if (REXCVAR_GET(audio_android_nice)) {
++    const pid_t tid = gettid();
++    if (setpriority(PRIO_PROCESS, static_cast<id_t>(tid), -16) == 0) {
++      REXAPU_INFO("[audio] worker thread tid {} at nice -16", tid);
++    } else {
++      REXAPU_WARN("[audio] setpriority(-16) refused for tid {}: errno {}", tid, errno);
++    }
++  }
++#endif
+   // Initialize driver and ringbuffer.
+   Initialize();
+ 
+@@ -238,8 +276,13 @@ X_STATUS AudioSystem::RegisterClient(uint32_t callback, uint32_t callback_arg, s
+                queued_frames_);
+ 
+   auto client_semaphore = client_semaphores_[index].get();
+-  auto ret = client_semaphore->Release(queued_frames_, nullptr);
+-  assert_true(ret);
++  // Release exactly initial_permits_. Zero is not a valid release, so none is made then. The old code released the whole
++  // queue, which the semaphore refuses on Android (prefill + queue > maximum).
++  if (initial_permits_ > 0) {
++    auto ret = client_semaphore->Release(initial_permits_, nullptr);
++    assert_true(ret);
++  }
++  AudioDriver::SetPendingInitialPermits(initial_permits_);
+ 
+   AudioDriver* driver;
+   auto result = CreateDriver(index, client_semaphore, &driver);
+@@ -347,8 +390,11 @@ bool AudioSystem::Restore(stream::ByteStream* stream) {
+     client.in_use = true;
+ 
+     auto client_semaphore = client_semaphores_[id].get();
+-    auto ret = client_semaphore->Release(queued_frames_, nullptr);
+-    assert_true(ret);
++    if (initial_permits_ > 0) {
++      auto ret = client_semaphore->Release(initial_permits_, nullptr);
++      assert_true(ret);
++    }
++    AudioDriver::SetPendingInitialPermits(initial_permits_);
+ 
+     AudioDriver* driver = nullptr;
+     auto status = CreateDriver(id, client_semaphore, &driver);
+-- 
+2.43.0
+

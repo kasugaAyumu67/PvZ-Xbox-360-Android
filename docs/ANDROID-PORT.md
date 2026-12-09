@@ -289,3 +289,53 @@ Dos parches nuevos en `native-android/sdk-patches/`, que CI aplica con los demá
 2. Primer arranque: el log del juego debe decir `VulkanPipelineCache: driver pipeline cache ready (0 bytes loaded ...)`. Tras una partida, existe `cache/shaders/shareable/584109FF.vkpc`.
 3. Segundo arranque: `... (N bytes loaded ...)`, y el registro de rendimiento debe mostrar `mali-compiler` mucho más bajo durante los primeros segundos y en las escenas ya vistas.
 4. Audio: comparar `gaps over 20 ms` antes y después del parche 0013.
+
+### Sesión 8: audio por AAudio directo (arreglo de s4ep1) y ReXGlue
+
+**Origen.** s4ep1-xbla-android-port tenía el mismo problema de audio (huecos y ritmo irregular). Su arreglo tiene
+dos partes: un driver que manda el audio del juego directo a AAudio, sin el stream de SDL
+(`app/src/android/s4_aaudio_driver.cpp`), y un marcapasos que libera los permisos del juego a un ritmo de reloj de
+5,33 ms (`s4_audio_pace.h`, la regla de ps3recomp). Lo aplicado aquí es ese diseño, adaptado a PvZ.
+
+**Qué cambia en el SDK (parche nuevo `native-android/sdk-patches/0015-...`, va después del 0014):**
+- `AudioDriver::initial_permits()` y `SetPendingInitialPermits()`: cada driver sabe cuántos permisos recibió al
+  crearse. Antes, el driver partía de cero aunque el semáforo ya tuviera permisos.
+- `AudioSystem`: en Android, el juego hace `audio_android_prefill` (3) tramas por adelantado al arrancar, en vez de
+  llenar la cola entera. `audio_maxqframes` pasa a 32 en Android (el marcapasos necesita más de 8 bloques de cola).
+- Prioridad nice -16 para el hilo de audio (`audio_android_nice`), si el teléfono la concede.
+- Se aplica también en `Restore`.
+
+**Qué cambia en el port (no es SDK):**
+- `src/android/pvz_aaudio_driver.cpp` (+ `.h`): driver AAudio directo y marcapasos. Usa `audio_pace.h`, que ya estaba
+  copiado en la sesión 4. Si AAudio no abre, cae al driver SDL del SDK, así que el juego siempre tiene sonido.
+- `src/pvz_app.h`: en Android, `OnPreSetup` llama a `ConfigureAudioBackend`. El escritorio no cambia.
+- `native-android/CMakeLists.txt`: compila el driver y enlaza `aaudio`.
+- Cvars nuevas: `pvz_android_aaudio` (apagar = volver al driver SDL), `pvz_audio_android_low_latency`,
+  `pvz_audio_android_buffer_bursts`, `pvz_audio_android_callback_nice`, `pvz_audio_underrun_fade_ms` (5 ms).
+- A diferencia de s4ep1, no hay ajuste de cola por margen (`audio_android_queue_margin`) ni top-up por pulsos: el
+  marcapasos siempre está encendido. Son caminos que s4ep1 dejó apagados por defecto.
+
+**Parche 0013 (SDL) se mantiene**: sigue siendo el driver de respaldo.
+
+**Sin verificar.** No hay NDK, ni submódulos de fmt, spdlog ni SDL3 en el zip, así que el driver no se ha compilado
+ni revisado con el compilador (ni siquiera la sintaxis). Los parches del SDK sí: se aplican en orden sobre el 0.10.0
+del zip, con `git am`, sin conflictos. La primera compilación real es CI. Probar en el teléfono antes de dar el audio
+por bueno.
+
+**Qué mirar en el log (con *Registrar rendimiento* y `--pvz_audio_trace=true`):**
+- `[aaudio] stream started: asked 48000 Hz / 2 ch, got ...`: si "got" no es 48000 Hz, el audio va a velocidad o tono
+  incorrectos.
+- `[aaudio pace] 10 s: ... blocks released by the clock, ... skipped ...`: `skipped` alto = el dispositivo va más
+  lento que el reloj; cola máxima cerca de 20 = el marcapasos la mantiene bien.
+- `[aaudio] 10 s: ... longest gap between callbacks ...`: el hueco más largo entre entregas del dispositivo.
+- `PvZ audio 1 s: ... gaps over 20 ms N`: el criterio de la sesión 5. Comparar con la versión anterior.
+
+**ReXGlue, versión más reciente.** El port sigue en **v0.10.0** (CI lo fija y el zip subido también). Buscando
+en público aparecen:
+- **v0.10.1**: una publicación del 7 de noviembre de 2026 (ACV-Linux 2.2) la usa.
+- **v0.11.0**: varios proyectos la usan en diciembre de 2026 (Blitz: The League, BioShock 1 Android y X-Men Origins
+  Wolverine Android).
+
+No se ha podido leer el changelog oficial de 0.10.1 ni de 0.11.0 desde aquí, así que no se sabe qué cambió.
+Subir a 0.11.0 requiere su código fuente (zip o tag) para generar los parches contra esa base. Es un paso aparte: hay
+que hacerlo después de comprobar el audio, para no mezclar dos cambios en una prueba.

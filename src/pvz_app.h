@@ -5,6 +5,9 @@
 #pragma once
 
 #include "thread_compat.h"
+#if defined(__ANDROID__)
+#include "android/pvz_aaudio_driver.h"
+#endif
 #include <rex/cvar.h>
 #include <rex/rex_app.h>
 #include <rex/filesystem.h>
@@ -31,6 +34,7 @@
 #endif
 #include <Windows.h>
 #include <commdlg.h>
+
 #endif
 
 pvz::jthread StartFrameCapture(rex::Runtime* runtime);
@@ -49,6 +53,10 @@ class PvzApp : public rex::ReXApp {
   void OnPreSetup(rex::RuntimeConfig& config) override {
     config.gpu_plugin = "xenos";
     config.input_factory = CreatePvzInputSystem;
+#if defined(__ANDROID__)
+    // Game audio straight to AAudio, paced by a clock (src/android/pvz_aaudio_driver.cpp). Off = the SDK's SDL driver.
+    pvz::audio::ConfigureAudioBackend(config);
+#endif
   }
 
   void OnConfigurePaths(rex::PathConfig& paths) override {

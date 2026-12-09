@@ -93,7 +93,8 @@ set(PVZ_SOURCES
 )
 list(TRANSFORM PVZ_SOURCES PREPEND "${PVZ_ROOT}/")
 
-add_library(pvz SHARED ${PVZ_SOURCES} ${PVZ_ROOT}/third_party/hash/sha256.cpp android_input_pvz.cpp)
+add_library(pvz SHARED ${PVZ_SOURCES} ${PVZ_ROOT}/third_party/hash/sha256.cpp android_input_pvz.cpp
+    ${PVZ_ROOT}/src/android/pvz_aaudio_driver.cpp)
 # SDLActivity loads libmain.so and calls SDL_main in it (rexglue_configure_target adds the SDK's SDL entry point).
 set_target_properties(pvz PROPERTIES OUTPUT_NAME main)
 target_compile_definitions(pvz PRIVATE PVZ_ANDROID=1)
@@ -102,5 +103,5 @@ target_include_directories(pvz PRIVATE
     ${PVZ_ROOT}/src
     ${PVZ_GEN_DIR}
     ${CMAKE_CURRENT_BINARY_DIR})
-target_link_libraries(pvz PRIVATE pvz_recomp rex::runtime log android)
+target_link_libraries(pvz PRIVATE pvz_recomp rex::runtime log android aaudio)
 rexglue_configure_target(pvz GPU_PLUGINS xenos)
