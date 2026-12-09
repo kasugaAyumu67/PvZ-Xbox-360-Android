@@ -20,6 +20,11 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".OptionsActivity" android:exported="false" android:screenOrientation="sensorLandscape" />
+        <activity android:name=".CheatsActivity" android:exported="false" android:screenOrientation="sensorLandscape" />
+        <activity android:name=".ControlsActivity" android:exported="false" android:screenOrientation="sensorLandscape" />
+        <activity android:name=".SavesActivity" android:exported="false" android:screenOrientation="sensorLandscape" />
+
         <!-- The game runs in SDLActivity: SDL owns the window and the Vulkan surface. -->
         <activity
             android:name=".GameActivity"
