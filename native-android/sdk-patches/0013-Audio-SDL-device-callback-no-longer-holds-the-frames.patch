@@ -1,0 +1,105 @@
+From b9fe2e5fc1e7780bfb211770ff9b4d968b9dfd5b Mon Sep 17 00:00:00 2001
+From: PvZ port <pvz-port@local>
+Date: Wed, 9 Dec 2026 00:22:54 +0000
+Subject: [PATCH 1/2] Audio: SDL device callback no longer holds the frames
+ mutex through the conversion and the device write
+
+---
+ src/audio/sdl/sdl_audio_driver.cpp | 70 +++++++++++++++++-------------
+ 1 file changed, 41 insertions(+), 29 deletions(-)
+
+diff --git a/src/audio/sdl/sdl_audio_driver.cpp b/src/audio/sdl/sdl_audio_driver.cpp
+index 20a2cd8..4603c2d 100644
+--- a/src/audio/sdl/sdl_audio_driver.cpp
++++ b/src/audio/sdl/sdl_audio_driver.cpp
+@@ -180,8 +180,19 @@ void SDLAudioDriver::SDLCallback(void* userdata, SDL_AudioStream* stream, int ad
+   const float gain = GetOutputGain();
+   while (additional_amount > 0) {
+     static uint32_t sdl_callback_count = 0;
+-    std::unique_lock<std::mutex> guard(driver->frames_mutex_);
+-    if (driver->frames_queued_.empty()) {
++    // The lock covers the queue only. The conversion and SDL_PutAudioStreamData run unlocked, so SubmitFrame (the
++    // game's audio worker, which takes the same mutex) never waits on the device side. The device callback used to hold
++    // the mutex through both, and every wait the worker had was a gap in the sound (see the PvZ Android port, which
++    // measured it on Android: docs/ANDROID-PORT.md, sesion 7).
++    float* buffer = nullptr;
++    {
++      std::unique_lock<std::mutex> guard(driver->frames_mutex_);
++      if (!driver->frames_queued_.empty()) {
++        buffer = driver->frames_queued_.front();
++        driver->frames_queued_.pop();
++      }
++    }
++    if (!buffer) {
+       if (sdl_callback_count < 10) {
+         REXAPU_DEBUG("SDLCallback: no frames queued (silence)");
+         sdl_callback_count++;
+@@ -192,37 +203,38 @@ void SDLAudioDriver::SDLCallback(void* userdata, SDL_AudioStream* stream, int ad
+         break;
+       }
+       additional_amount -= len;
++      continue;
++    }
++
++    if (REXCVAR_GET(audio_mute)) {
++      std::memset(data, 0, len);
+     } else {
+-      auto buffer = driver->frames_queued_.front();
+-      driver->frames_queued_.pop();
+-      if (REXCVAR_GET(audio_mute)) {
+-        std::memset(data, 0, len);
+-      } else {
+-        switch (driver->sdl_device_channels_) {
+-          case 2:
+-            conversion::sequential_6_BE_to_interleaved_2_LE(data, buffer, channel_samples_, fold,
+-                                                            gain);
+-            break;
+-          case 6:
+-            conversion::sequential_6_BE_to_interleaved_6_LE(data, buffer, channel_samples_, mix,
+-                                                            gain);
+-            break;
+-          default:
+-            assert_unhandled_case(driver->sdl_device_channels_);
+-            break;
+-        }
+-      }
+-      if (!SDL_PutAudioStreamData(stream, data, len)) {
+-        REXAPU_ERROR("SDL_PutAudioStreamData() failed: {}", SDL_GetError());
+-        driver->frames_unused_.push(buffer);
+-        break;
++      switch (driver->sdl_device_channels_) {
++        case 2:
++          conversion::sequential_6_BE_to_interleaved_2_LE(data, buffer, channel_samples_, fold, gain);
++          break;
++        case 6:
++          conversion::sequential_6_BE_to_interleaved_6_LE(data, buffer, channel_samples_, mix, gain);
++          break;
++        default:
++          assert_unhandled_case(driver->sdl_device_channels_);
++          break;
+       }
++    }
++    const bool put = SDL_PutAudioStreamData(stream, data, len);
++    {
++      std::unique_lock<std::mutex> guard(driver->frames_mutex_);
+       driver->frames_unused_.push(buffer);
+-
+-      auto ret = driver->semaphore_->Release(1, nullptr);
+-      assert_true(ret);
+-      additional_amount -= len;
+     }
++    if (!put) {
++      REXAPU_ERROR("SDL_PutAudioStreamData() failed: {}", SDL_GetError());
++      break;
++    }
++
++    // The permit goes back to the worker after the block is in the device stream, as before, but outside the lock.
++    auto ret = driver->semaphore_->Release(1, nullptr);
++    assert_true(ret);
++    additional_amount -= len;
+   }
+   SDL_stack_free(data);
+ }
+-- 
+2.43.0
+

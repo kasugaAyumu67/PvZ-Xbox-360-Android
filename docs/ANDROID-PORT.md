@@ -261,3 +261,31 @@ Log analizado: `android-perf-20261208-195107` (597 muestras en 659 s, `limite_fp
 - **Audio.** Sin líneas de audio no hay diagnóstico. Con esta versión, el log del juego trae las líneas
   `PvZ audio 1 s` (huecos entre entregas de bloques, RMS). El arreglo real sigue dependiendo del código del SDK de
   ReXGlue v0.10.0 (`src/audio/`, `src/ui/vulkan/`), que no está en los zips.
+
+### Sesión 7: el SDK 0.10.0 real, audio y caché de pipelines de Vulkan
+
+Con el código fuente de ReXGlue v0.10.0 (`rexglue-sdk-0_10_0.zip`) se pudieron ver las dos causas en el propio SDK.
+Dos parches nuevos en `native-android/sdk-patches/`, que CI aplica con los demás (`git am`, 14 en total).
+
+**0013, audio: el callback de SDL ya no retiene el mutex durante la escritura.** `SDLAudioDriver::SDLCallback` (`src/audio/sdl/sdl_audio_driver.cpp`) tomaba `frames_mutex_` y lo mantenía mientras convertía el bloque y llamaba a `SDL_PutAudioStreamData`, que puede bloquear. El productor (`SubmitFrame`, el worker de audio del juego) toma el mismo mutex, así que esperaba al dispositivo. El parche toma el mutex solo para tocar la cola; convierte y escribe fuera del lock, y devuelve el bloque al pool bajo el lock. El permiso del semáforo se libera igual que antes (después de escribir el bloque), pero fuera del lock.
+- Modelo en el host (`tests/sdk_patches/test_audio_callback_lock.cpp`, dispositivo a 5,33 ms y productor con jitter): con el mutex retenido, el productor espera 78,8 ms en total (máximo 1,6 ms); con el mutex libre, 0,1 ms. Los bloques llegan en orden y una sola vez en ambos casos.
+- Es un modelo: el efecto en el teléfono lo dirá el log (`PvZ audio 1 s`, líneas `gaps over 20 ms`).
+
+**0014, rendimiento: el SDK nunca creaba un `VkPipelineCache`.** Todas las llamadas a `vkCreateGraphicsPipelines` usaban `VK_NULL_HANDLE` como caché. El SDK sí guarda las *descripciones* de los pipelines en disco, pero en cada arranque tiene que volver a compilarlas todas en el driver, y en un Mali eso es el trabajo de `mali-compiler` del log. El parche:
+- añade `vkCreatePipelineCache`, `vkDestroyPipelineCache` y `vkGetPipelineCacheData` a la tabla de funciones de dispositivo (`device_1_0.inc`);
+- crea el caché al inicializar el almacenamiento de shaders, a partir de `cache/shaders/shareable/<título>.vkpc` (los datos que el driver rechace se ignoran y el caché empieza vacío);
+- lo guarda cada 64 pipelines nuevos y al apagar, de forma atómica (archivo temporal y renombrado);
+- usa el caché en `vkCreateGraphicsPipelines` bajo un mutex, porque la especificación de Vulkan exige sincronización externa del handle. Eso serializa la creación: con caché caliente cada creación es rápida, así que el coste debería ser pequeño; hay que medirlo.
+- El helper de archivo (`include/rex/graphics/vulkan/pipeline_cache_file.h`) no depende de Vulkan y se prueba en el host: `tests/sdk_patches/test_pipeline_cache_file.cpp`, 6 casos, pasa.
+
+**Verificado:**
+- Los 12 parches de PvZ siguen aplicando en orden sobre el SDK del zip, y después los nuevos 0013 y 0014 (`git am` completo, sin conflictos).
+- Las pruebas del host de los dos puntos pasan.
+
+**No verificado (no hay NDK ni los submódulos de SDL3, Vulkan ni fmt en el zip):** la compilación de `pipeline_cache.cpp` y `sdl_audio_driver.cpp`. Lo revisé a mano contra los tipos y los nombres del SDK. CI es la primera compilación real.
+
+**Qué probar:**
+1. Compilar (CI). Si falla, el error saldrá en `pipeline_cache.cpp` o `sdl_audio_driver.cpp`.
+2. Primer arranque: el log del juego debe decir `VulkanPipelineCache: driver pipeline cache ready (0 bytes loaded ...)`. Tras una partida, existe `cache/shaders/shareable/584109FF.vkpc`.
+3. Segundo arranque: `... (N bytes loaded ...)`, y el registro de rendimiento debe mostrar `mali-compiler` mucho más bajo durante los primeros segundos y en las escenas ya vistas.
+4. Audio: comparar `gaps over 20 ms` antes y después del parche 0013.

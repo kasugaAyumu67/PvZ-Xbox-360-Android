@@ -107,7 +107,7 @@ jobs:
           submodules: recursive
           path: rexglue-sdk
 
-      - name: Apply the Android patches (git am, 12 patches)
+      - name: Apply the Android patches (git am, 14 patches)
         if: steps.sdkcache.outputs.cache-hit != 'true'
         run: |
           cd rexglue-sdk
