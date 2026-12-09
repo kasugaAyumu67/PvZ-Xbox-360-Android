@@ -36,7 +36,7 @@
     <string name="display_row">Modo de pantalla: %s</string>
     <string name="display_letterbox">16:9 con bordes</string>
     <string name="display_stretch">Pantalla completa estirada</string>
-    <string name="display_unstretched_soon">Pantalla completa sin estirar (próximamente)</string>
+    <string name="display_unstretched">16:9 sin estirar (bordes rellenados)</string>
     <string name="from_game">(del juego)</string>
 
     <string name="cheats_title">Trucos</string>
