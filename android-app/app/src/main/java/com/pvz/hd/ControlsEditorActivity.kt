@@ -22,6 +22,9 @@ class ControlsEditorActivity : Activity() {
     private lateinit var sizeBar: SeekBar
     private lateinit var alphaBar: SeekBar
 
+    // The control the sliders are showing. Kept here, so the editor only uses the overlay's public members.
+    private var current: PadControl? = null
+
     // Set while the sliders follow the selection, so moving them does not write a change back.
     private var following = false
 
@@ -40,7 +43,7 @@ class ControlsEditorActivity : Activity() {
         sizeBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
                 if (following) return
-                overlay.selected?.let { overlay.restyle(it, scale = 0.5f + progress / 100f) }
+                current?.let { overlay.restyle(it, scale = 0.5f + progress / 100f) }
             }
             override fun onStartTrackingTouch(bar: SeekBar) = Unit
             override fun onStopTrackingTouch(bar: SeekBar) = Unit
@@ -48,7 +51,7 @@ class ControlsEditorActivity : Activity() {
         alphaBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
                 if (following) return
-                overlay.selected?.let { overlay.restyle(it, alpha = 0.2f + progress / 100f) }
+                current?.let { overlay.restyle(it, alpha = 0.2f + progress / 100f) }
             }
             override fun onStartTrackingTouch(bar: SeekBar) = Unit
             override fun onStopTrackingTouch(bar: SeekBar) = Unit
@@ -81,8 +84,7 @@ class ControlsEditorActivity : Activity() {
             text = getString(R.string.editor_reset)
             setOnClickListener {
                 ControlsPrefs.resetLayout(this@ControlsEditorActivity)
-                overlay.reload()
-                overlay.selected?.let { follow(it) }
+                recreate()
             }
         })
         row.addView(Button(this).apply {
@@ -101,6 +103,7 @@ class ControlsEditorActivity : Activity() {
 
     /** Shows the chosen control's size and opacity on the sliders. */
     private fun follow(control: PadControl) {
+        current = control
         following = true
         val layout = overlay.layoutOf(control)
         title.text = getString(R.string.editor_selected, control.label.ifEmpty { getString(R.string.editor_move) })
