@@ -61,6 +61,9 @@ REXCVAR_DEFINE_INT32(pvz_audio_underrun_fade_ms, 5, "Audio",
 
 namespace pvz::audio {
 
+// X_STATUS_SUCCESS and X_STATUS_UNSUCCESSFUL expand to a cast to X_STATUS, which is declared in namespace rex.
+using rex::X_STATUS;
+
 namespace {
 
 constexpr uint32_t kSampleRate = 48000;
