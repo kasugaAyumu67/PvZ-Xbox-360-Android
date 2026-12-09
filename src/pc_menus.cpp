@@ -16,6 +16,19 @@
 #include <optional>
 #include <string>
 
+// Launcher cheats (Trucos in the Android launcher). The seven PC codes start the same flags as PC Settings > Cheats;
+// the rest are the Tree of Wisdom, sun and coin cheats. The launcher passes them as --pvz_cheat_<name>=true.
+REXCVAR_DEFINE_BOOL(pvz_cheat_mustache, false, "PvZ", "Launcher cheat: PC code 'mustache' on from the start");
+REXCVAR_DEFINE_BOOL(pvz_cheat_trickedout, false, "PvZ", "Launcher cheat: PC code 'trickedout' on from the start");
+REXCVAR_DEFINE_BOOL(pvz_cheat_future, false, "PvZ", "Launcher cheat: PC code 'future' on from the start");
+REXCVAR_DEFINE_BOOL(pvz_cheat_pinata, false, "PvZ", "Launcher cheat: PC code 'pinata' on once the tree reaches 1000 feet");
+REXCVAR_DEFINE_BOOL(pvz_cheat_dance, false, "PvZ", "Launcher cheat: PC code 'dance' on once the tree reaches 500 feet");
+REXCVAR_DEFINE_BOOL(pvz_cheat_daisies, false, "PvZ", "Launcher cheat: PC code 'daisies' on once the tree reaches 100 feet");
+REXCVAR_DEFINE_BOOL(pvz_cheat_sukhbir, false, "PvZ", "Launcher cheat: PC code 'sukhbir' on from the start");
+REXCVAR_DEFINE_BOOL(pvz_cheat_tree_high, false, "PvZ", "Launcher cheat: Tree of Wisdom raised to 5000 feet");
+REXCVAR_DEFINE_BOOL(pvz_cheat_infinite_suns, false, "PvZ", "Launcher cheat: the board's sun kept at 9990");
+REXCVAR_DEFINE_BOOL(pvz_cheat_infinite_money, false, "PvZ", "Launcher cheat: the coins kept at 99999");
+REXCVAR_DEFINE_BOOL(pvz_cheat_unlock_minigames, false, "PvZ", "Launcher cheat: every Mini-Games row and Bonus Games unlocked");
 REX_EXTERN(__imp__sub_821C0630);
 REX_EXTERN(__imp__sub_82289228); // TypingCheck::Check
 REX_EXTERN(sub_821475A8); // Board::DoTypingCheck
@@ -49,6 +62,31 @@ uint32_t pending_shop_menu = 0;
 thread_local uint32_t requested_check = 0;
 constexpr std::array<uint32_t, 7> checks{2684, 2692, 2700, 2704, 2708, 2712, 2716};
 constexpr std::array<int, 7> heights{0, 0, 0, 1000, 500, 100, 0};
+// Launcher cheats: written on the guest thread on every WidgetManager update while the game runs. A PC code is set
+// once, when the tree is tall enough, as the game would set it; the game keeps the flag from then on.
+constexpr std::array<const char*, 7> kLauncherCodes{"pvz_cheat_mustache", "pvz_cheat_trickedout", "pvz_cheat_future",
+    "pvz_cheat_pinata", "pvz_cheat_dance", "pvz_cheat_daisies", "pvz_cheat_sukhbir"};
+std::array<bool, 7> launcher_applied{};
+constexpr uint32_t kTreeFeetTarget = 5000, kSunTarget = 9990, kCoinTarget = 99999;
+void ApplyLauncherCheats(uint8_t* b, uint32_t manager, uint32_t app, uint32_t profile, int height) {
+  for (size_t i = 0; i < kLauncherCodes.size(); ++i) {
+    if (launcher_applied[i] || !rex::cvar::Query<bool>(kLauncherCodes[i]) || height < heights[i]) continue;
+    b[app + 0xAA0 + i] = 1;
+    launcher_applied[i] = true;
+    REXLOG_INFO("PvZ launcher cheat {} on", kLauncherCodes[i]);
+  }
+  // Tree of Wisdom height (profile +0x2E8, feet). Raised, never lowered.
+  if (profile && rex::cvar::Query<bool>("pvz_cheat_tree_high") && int32_t(Read(b, profile + 0x2E8)) < int32_t(kTreeFeetTarget))
+    Write(b, profile + 0x2E8, kTreeFeetTarget);
+  // Coins for the shop (profile +0x220, the value Store reads and the shop purchase logs).
+  if (profile && rex::cvar::Query<bool>("pvz_cheat_infinite_money") && Read(b, profile + 0x220) < kCoinTarget)
+    Write(b, profile + 0x220, kCoinTarget);
+  // Sun on the lawn (Board +0x55F4), only while the board is live.
+  const auto board = Read(b, app + 0x900);
+  if (board && rex::cvar::Query<bool>("pvz_cheat_infinite_suns") && pvz::guest::LiveWidget(b, manager, board) &&
+      Read(b, board) == 0x820B728C && Read(b, board + 0x55F4) < kSunTarget)
+    Write(b, board + 0x55F4, kSunTarget);
+}
 uint32_t Call(PPCContext& ctx, uint8_t* b, PPCFunc* fn, std::initializer_list<uint32_t> args) {
   PPCContext work = ctx; work.r1.u32 -= 0x800;
   const std::array regs{&work.r3, &work.r4, &work.r5, &work.r6, &work.r7, &work.r8, &work.r9, &work.r10};
@@ -162,6 +200,7 @@ void pvz::UpdatePcMenus(PPCContext& ctx, uint8_t* b, uint32_t manager) {
     snapshot.available = true;
     const auto profile = Read(b, app + 0x9FC);
     const int height = profile ? int32_t(Read(b, profile + 0x2E8)) : 0;
+    ApplyLauncherCheats(b, manager, app, profile, height);
     std::deque<size_t> pending;
     { std::lock_guard lock(mutex); pending.swap(commands); }
     for (auto index : pending) {

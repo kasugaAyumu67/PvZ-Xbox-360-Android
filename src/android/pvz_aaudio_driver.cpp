@@ -61,6 +61,9 @@ REXCVAR_DEFINE_INT32(pvz_audio_underrun_fade_ms, 5, "Audio",
 
 namespace pvz::audio {
 
+// X_STATUS_SUCCESS and X_STATUS_UNSUCCESSFUL expand to a cast to X_STATUS, which is declared in namespace rex.
+using rex::X_STATUS;
+
 namespace {
 
 constexpr uint32_t kSampleRate = 48000;
@@ -514,7 +517,7 @@ class PvzAAudioSystem final : public rex::audio::AudioSystem {
   explicit PvzAAudioSystem(rex::runtime::FunctionDispatcher* function_dispatcher)
       : AudioSystem(function_dispatcher) {}
 
-  X_STATUS CreateDriver(size_t index, rex::thread::Semaphore* semaphore,
+  rex::X_STATUS CreateDriver(size_t index, rex::thread::Semaphore* semaphore,
                         rex::audio::AudioDriver** out_driver) override {
     auto driver = std::make_unique<PvzAAudioDriver>(memory_, semaphore);
     if (driver->Initialize()) {

@@ -15,6 +15,7 @@ REX_EXTERN(sub_821AB788); // LawnApp::GetNumTrophies(page)
 REX_EXTERN(sub_824930D0); // WidgetContainer::RemoveWidget
 REX_EXTERN(__imp__sub_821A32C0);
 REX_EXTERN(__imp__sub_82169968); // ChallengeScreen::GamepadButtonDown
+REX_EXTERN(__imp__sub_821AB788);
 
 REXCVAR_DEFINE_BOOL(pvz_test_bonus_unlocked, false, "Diagnostics",
     "Show the Bonus Games entry without all Mini-Games trophies");
@@ -141,4 +142,16 @@ REX_HOOK_RAW(sub_82169968) {
     return;
   }
   __imp__sub_82169968(ctx, base);
+}
+
+// LawnApp::GetNumTrophies(page). With the launcher's "Desbloquear todos los minijuegos" cheat the Mini-Games page
+// answers with its full trophy count (20). ChallengeScreen opens row N while N < trophies + 3, and BonusGamesUnlocked
+// reads the same count, so every row and the Bonus Games page open. Other pages and the cheat off: unchanged.
+REX_HOOK_RAW(sub_821AB788) {
+  constexpr uint32_t kMiniGameTrophies = 20;
+  if (ctx.r4.u32 == pvz::kMiniGamesPage && rex::cvar::Query<bool>("pvz_cheat_unlock_minigames")) {
+    ctx.r3.u64 = kMiniGameTrophies;
+    return;
+  }
+  __imp__sub_821AB788(ctx, base);
 }

@@ -4,24 +4,22 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.provider.OpenableColumns
 import android.view.Gravity
 import android.view.ViewGroup
-import android.widget.ScrollView
-import android.widget.SeekBar
 import android.widget.Button
 import android.widget.CheckBox
-import android.widget.Toast
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 
 /**
- * Launcher. The player picks their own package (the XBLA package or a disc image) with the system file picker;
- * the file is copied into the app's folder and the game imports it on first start (in-game, as on the PC build).
- * No game data ships with the app.
+ * Launcher, in the order the player needs it: the game package (the import, unchanged), then Opciones y extras, Trucos,
+ * Controles and Guardados, each on its own screen, then the performance log (for debugging). Play is at the end of the
+ * package section. No game data ships with the app.
  */
 class MainActivity : Activity() {
     private companion object {
@@ -40,6 +38,8 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(dp(32), dp(24), dp(32), dp(24))
         }
+
+        // 1. The game package: the importer, as it was.
         column.addView(TextView(this).apply {
             text = getString(R.string.app_name)
             textSize = 26f
@@ -61,34 +61,19 @@ class MainActivity : Activity() {
             setOnClickListener { startGame() }
         }
         column.addView(play, wrap(top = dp(8)))
-        // The frame limit: the game's pvz_frame_limit, from the launcher (60 is the default; 100 is the most the game draws).
-        val limitLabel = TextView(this).apply { gravity = Gravity.CENTER; textSize = 14f }
-        column.addView(limitLabel, wrap(top = dp(24)))
-        val options = FrameLimit.OPTIONS
-        column.addView(SeekBar(this).apply {
-            max = options.size - 1
-            progress = options.indexOf(FrameLimit.get(this@MainActivity)).coerceAtLeast(0)
-            limitLabel.text = getString(R.string.frame_limit, options[progress])
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(bar: SeekBar, value: Int, fromUser: Boolean) {
-                    limitLabel.text = getString(R.string.frame_limit, options[value])
-                }
-                override fun onStartTrackingTouch(bar: SeekBar) = Unit
-                override fun onStopTrackingTouch(bar: SeekBar) {
-                    FrameLimit.set(this@MainActivity, options[bar.progress])
-                }
-            })
-        }, wrap(top = dp(4)))
-        column.addView(TextView(this).apply {
-            text = getString(R.string.frame_limit_hint)
-            textSize = 12f
-            gravity = Gravity.CENTER
-        }, wrap(top = dp(4)))
+
+        // 2 to 5. Each area opens its own screen.
+        column.addView(navButton(R.string.options_button, OptionsActivity::class.java), wrap(top = dp(32)))
+        column.addView(navButton(R.string.cheats_button, CheatsActivity::class.java), wrap(top = dp(8)))
+        column.addView(navButton(R.string.controls_button, ControlsActivity::class.java), wrap(top = dp(8)))
+        column.addView(navButton(R.string.saves_button, SavesActivity::class.java), wrap(top = dp(8)))
+
+        // 6. The performance log and its export, as before.
         column.addView(CheckBox(this).apply {
             text = getString(R.string.perf_log)
             isChecked = PerfLogger.enabled(this@MainActivity)
             setOnCheckedChangeListener { _, on -> PerfLogger.setEnabled(this@MainActivity, on) }
-        }, wrap(top = dp(24)))
+        }, wrap(top = dp(32)))
         column.addView(TextView(this).apply {
             text = getString(R.string.perf_log_hint)
             textSize = 12f
@@ -105,6 +90,7 @@ class MainActivity : Activity() {
                 ).show()
             }
         }, wrap(top = dp(8)))
+
         // Scrolls on short screens and in landscape: every control stays reachable.
         setContentView(ScrollView(this).apply {
             isFillViewport = true
@@ -119,6 +105,11 @@ class MainActivity : Activity() {
         val uri = data?.data ?: return
         contentResolver.takePersistableUriPermissionIfPossible(uri)
         copyPackage(uri)
+    }
+
+    private fun navButton(text: Int, screen: Class<*>) = Button(this).apply {
+        setText(text)
+        setOnClickListener { startActivity(Intent(this@MainActivity, screen)) }
     }
 
     private fun pickPackage() {

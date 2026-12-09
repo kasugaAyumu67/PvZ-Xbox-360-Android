@@ -339,3 +339,85 @@ en público aparecen:
 No se ha podido leer el changelog oficial de 0.10.1 ni de 0.11.0 desde aquí, así que no se sabe qué cambió.
 Subir a 0.11.0 requiere su código fuente (zip o tag) para generar los parches contra esa base. Es un paso aparte: hay
 que hacerlo después de comprobar el audio, para no mezclar dos cambios en una prueba.
+
+### Sesión 9: opciones, trucos, controles y guardados del launcher (según `layout_de_las_opciones.txt`)
+
+Orden de trabajo: de lo más fácil a lo más difícil; el ultrawide queda el último.
+
+| Punto del layout | Estado | Qué hay |
+|---|---|---|
+| 1. Guardados del juego (importar/exportar) | Hecho, sin cambios | Exporta `user/` a `Descargas/PvZ_Saves/pvz-saves-<fecha>.zip`; el importador pide confirmación y restaura el zip. |
+| 2. Opciones | Hecho | Pantalla *Rendimiento*: límite de FPS, VSync, resolución de render, driver de audio (AAudio o SDL) y baja latencia. *Juego*: modo de ratón, pausa al salir, intro, idioma. *Extras*: página limbo. Pantalla: 16:9 con bordes o estirada. |
+| 3. Trucos | Parcial | Los 7 códigos del PC (con su altura de árbol), árbol muy alto, soles infinitos, dinero infinito, minijuegos desbloqueados y la página limbo funcionan. Pendientes: jardín zen completo, logros y «desbloquear todo». |
+| 4. Controles | Hecho (sin probar) | Tres modos: ratón táctil, botones táctiles, mando Bluetooth. Cruceta o joystick. Botones A, B, X, Y, LB, RB y Start. Editor: arrastrar, tamaño (50–200 %) y opacidad (20–100 %). Remapeo de cada botón del mando. |
+| 5. Ultrawide sin estirar | Pendiente (último) | Sin cambios. Ver la sección de sesión 2. |
+| 6. Registro y exportar logs | Sin cambios | |
+
+#### Opciones: qué se pasa al juego
+
+`GameOptions` pasa cada opción tocada como `--<cvar>=<valor>`, igual que antes. Se añadieron `pvz_android_aaudio`
+y `pvz_audio_android_low_latency` (cvars que ya existían en `src/android/pvz_aaudio_driver.cpp`).
+
+#### Trucos: cómo funciona cada uno
+
+- **Códigos del PC** (`mustache`, `trickedout`, `future`, `sukhbir` desde el inicio; `pinata`, `dance`, `daisies` al
+  llegar a 1000, 500 y 100 pies). Usan los mismos flags que el menú Cheats del juego (`LawnApp +0xAA0`), con la misma
+  regla de altura de `pc_menus.cpp`. Se escriben una vez, cuando la altura lo permite, y no se vuelven a tocar.
+- **Árbol muy alto**: `profile +0x2E8` (altura en pies) sube a 5000 si está más bajo. Nunca baja.
+- **Soles infinitos**: `board +0x55F4` se repone a 9990 mientras el tablero esté vivo (la misma dirección que escribe
+  `replay_fixtures.cpp`).
+- **Dinero infinito**: `profile +0x220` (las monedas de la tienda, la misma que registra `service_mouse.cpp`) se repone a 99999.
+- **Minijuegos desbloqueados**: hook de `LawnApp::GetNumTrophies` (`sub_821AB788`) con página 1: responde 20 (el total).
+  La pantalla de desafíos abre la fila N mientras N < trofeos + 3, y la página limbo se abre con el mismo número.
+  *Sin probar:* si el juego comprueba además el registro de cada desafío para empezar la partida, las filas se
+  verán abiertas pero podrían no arrancar. Hay que probar con cada una de las 20.
+- **Página limbo**: es la opción `pvz_test_bonus_unlocked` de Opciones; el truco es la misma opción.
+
+Pendiente, con la razón:
+- **Jardín zen completo**: faltan los offsets de todas las plantas y escenarios desbloqueables. Solo se conocen
+  `profile +0x3FC`, `+0x418` y `+0x420` (compras de la zona del jardín), no la tabla completa.
+- **Logros**: el desbloqueo pasa por `rex::system::AchievementManager`, que no está en el zip. Hace falta su API.
+- **Desbloquear todo**: depende de los dos anteriores; se deja deshabilitado para no prometer lo que no hace.
+
+#### Controles: qué hay y cómo se conecta
+
+- **Pad virtual nativo** (`native-android/android_input_pvz.cpp`): `padNative` ahora envía los bits XInput completos
+  (cruceta, Start, Back, LB, RB, A, B, X, Y) a los botones SDL correspondientes, y `padAxisNative` manda el stick
+  izquierdo (`SDL_SetJoystickVirtualAxis`). Antes solo existía el botón A.
+- **`GamepadOverlay.kt`**: los controles táctiles. Una cruceta (4 direcciones, combinables en diagonal) o un
+  joystick que mueve el cursor del juego, como en consola. Solo envía al pad; en modo edición solo selecciona y arrastra.
+- **`ControlsEditorActivity.kt`**: el editor. Los valores se guardan al instante; «Restablecer» vuelve a los valores por
+  defecto.
+- **`ControlsPrefs.kt`**: modo, cruceta/joystick, posición/tamaño/opacidad de cada control y el remapeo. Las
+  posiciones son fracciones del área útil (sin recortes de cámara ni barra de navegación), así que sirven en cualquier
+  pantalla.
+- **Remapeo**: `GameActivity.dispatchKeyEvent` traduce el botón físico que el jugador asignó a la acción al código
+  estándar que espera el juego. Asignar un botón que ya usa otra acción intercambia las dos, así que nunca hay dos
+  acciones en el mismo botón.
+- **Modos**: *Ratón táctil* conserva la capa de ratón de siempre (`TouchOverlay`). *Botones táctiles* pone
+  `GamepadOverlay`. *Mando Bluetooth* no pone ninguna capa táctil.
+
+Límites conocidos:
+- El remapeo cubre los botones de acción y Start. No remapea las cruces ni los sticks físicos.
+- «Cualquier mando Bluetooth» depende de que Android/SDL lo reconozca con su mapa estándar. Los mandos con mapas
+  raros pueden enviar otros códigos; el remapeo los ve como botones sueltos.
+- El menú Teclado del juego (`PC Settings → Keyboard`) sigue dentro del juego, no en el launcher.
+
+#### Verificación de esta sesión
+
+- **Sin compilar.** No hay `kotlinc`, Gradle ni NDK en el entorno. Los archivos Kotlin se revisaron a mano: recursos
+  (todos los `R.string` existen), llaves y paréntesis balanceados, XML bien formado.
+- **C++ del pad virtual:** `g++ -std=c++23 -fsyntax-only -Wall -Wextra` contra cabeceras SDL3 de mentira con las mismas
+  firmas. Valida la sintaxis del archivo, no el SDK real.
+- **Trucos del juego (`pc_menus.cpp`, `bonus_games.cpp`):** no compilados. Los offsets ya aparecen en el código del repo
+  (`service_mouse.cpp` lee las monedas, `pc_menus.cpp` la altura del árbol, `replay_fixtures.cpp` escribe los soles), pero
+  nunca se han escrito desde un truco. El hook de trofeos sigue el mismo patrón que `sub_821A32C0`.
+
+#### Qué probar en el teléfono (en orden)
+
+1. Compilar (CI). Un fallo en `GamepadOverlay.kt` o `ControlsEditorActivity.kt` saldrá ahí.
+2. *Controles → Botones táctiles*: pulsar A y B en el título y en un nivel. Mover la cruceta y el joystick; el cursor debe seguirlo.
+3. *Controles → Editar botones*: arrastrar, cambiar tamaño y opacidad, salir y volver a entrar; los valores deben seguir.
+4. *Controles → Mando Bluetooth*: asignar A a otro botón y comprobar que el juego responde al nuevo botón y no al anterior.
+5. *Trucos*: activar «Soles infinitos» y comprobar que la cifra no baja al plantar. Activar «Minijuegos desbloqueados»
+   y entrar a dos filas de la página de minijuegos; luego probar que una de ellas arranca de verdad.

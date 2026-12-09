@@ -8,6 +8,7 @@ import android.os.Looper
 import android.system.ErrnoException
 import android.system.Os
 import android.util.Log
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -17,8 +18,9 @@ import org.libsdl.app.SDLActivity
 
 /**
  * The game runs in SDLActivity: SDL creates the window and the Vulkan surface, and the game (libmain.so, which
- * holds SDL_main) runs inside it. This activity passes the folders to the game, keeps the screen on, adds the
- * touch controls over SDL's view and writes the performance log when the launcher asked for it.
+ * holds SDL_main) runs inside it. This activity passes the folders to the game, keeps the screen on, adds the touch
+ * controls the player chose over SDL's view (the mouse layer, or the touch buttons), remaps the Bluetooth buttons
+ * and writes the performance log when the launcher asked for it.
  */
 class GameActivity : SDLActivity() {
     private val tag = "PvZ"
@@ -58,10 +60,11 @@ class GameActivity : SDLActivity() {
         hideSystemBars()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        addContentView(
-            TouchOverlay(this),
-            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
-        )
+        // The controls the player chose in Controles del juego. Bluetooth only: no touch layer at all.
+        when (ControlsPrefs.mode(this)) {
+            ControlsPrefs.MODE_TOUCH -> addContentView(TouchOverlay(this), fullScreen())
+            ControlsPrefs.MODE_BUTTONS -> addContentView(GamepadOverlay(this, editable = false), fullScreen())
+        }
 
         if (perfOn) {
             perfLogger = PerfLogger(this, PerfLogger.newFile(this)).also { it.start() }
@@ -97,15 +100,25 @@ class GameActivity : SDLActivity() {
         super.onDestroy()
     }
 
+    /** A Bluetooth button the player bound to another one reaches the game as that one (ControlsPrefs.translate). */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        super.dispatchKeyEvent(ControlsPrefs.translate(this, event))
+
+    private fun fullScreen() =
+        FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+
     /** Libraries in load order: the C++ runtime, SDL3, the ReXGlue runtime, then the game (SDL_main). */
     override fun getLibraries(): Array<String> = arrayOf("c++_shared", "SDL3", "rexruntime", "main")
 
     /**
-     * --present_letterbox keeps the 16:9 frame undistorted. --pvz_frame_limit is the launcher's frame limit. With the
-     * performance log on, the game's frame-stall profiler and its audio timing lines are switched on too.
+     * --present_letterbox keeps the 16:9 frame undistorted. --pvz_frame_limit is the launcher's frame limit. The
+     * options the player set in Opciones y extras follow (GameOptions). With the performance log on, the game's
+     * frame-stall profiler and its audio timing lines are switched on too.
      */
     override fun getArguments(): Array<String> {
-        val args = mutableListOf("--present_letterbox=true", "--pvz_frame_limit=${FrameLimit.get(this)}")
+        val letterbox = GameOptions.displayMode(this) == GameOptions.DISPLAY_LETTERBOX
+        val args = mutableListOf("--present_letterbox=$letterbox", "--pvz_frame_limit=${FrameLimit.get(this)}")
+        args += GameOptions.arguments(this)
         if (perfOn) args += listOf("--pvz_hitch_profile=true", "--pvz_audio_trace=true")
         return args.toTypedArray()
     }

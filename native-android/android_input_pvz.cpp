@@ -11,6 +11,20 @@ namespace {
 SDL_Joystick* g_pad = nullptr;
 float g_last_x = 0.0f, g_last_y = 0.0f;
 
+// XInput button bits (the game's pad state) and the SDL gamepad button each one drives on the virtual pad.
+struct PadBit {
+  uint32_t bit;
+  SDL_GamepadButton button;
+};
+constexpr PadBit kPadBits[] = {
+    {0x0001, SDL_GAMEPAD_BUTTON_DPAD_UP},       {0x0002, SDL_GAMEPAD_BUTTON_DPAD_DOWN},
+    {0x0004, SDL_GAMEPAD_BUTTON_DPAD_LEFT},     {0x0008, SDL_GAMEPAD_BUTTON_DPAD_RIGHT},
+    {0x0010, SDL_GAMEPAD_BUTTON_START},         {0x0020, SDL_GAMEPAD_BUTTON_BACK},
+    {0x0100, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER}, {0x0200, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER},
+    {0x1000, SDL_GAMEPAD_BUTTON_SOUTH},         {0x2000, SDL_GAMEPAD_BUTTON_EAST},
+    {0x4000, SDL_GAMEPAD_BUTTON_WEST},          {0x8000, SDL_GAMEPAD_BUTTON_NORTH},
+};
+
 // The game window (the only one this app creates).
 SDL_WindowID GameWindowId() {
   int count = 0;
@@ -94,10 +108,19 @@ JNIEXPORT void JNICALL Java_com_pvz_hd_NativeBridge_keyNative(JNIEnv*, jclass, j
   SDL_PushEvent(&event);
 }
 
-// NativeBridge.padNative(buttons): the controller's state. Bit 0x1000 is A (the only button on the touch layer).
+// NativeBridge.padNative(buttons): the controller's state as XInput bits (what the game reads, see input_backend).
 JNIEXPORT void JNICALL Java_com_pvz_hd_NativeBridge_padNative(JNIEnv*, jclass, jint buttons) {
   if (!EnsurePad()) return;
-  SDL_SetJoystickVirtualButton(g_pad, static_cast<Uint8>(SDL_GAMEPAD_BUTTON_SOUTH), (buttons & 0x1000) != 0);
+  for (const PadBit& pad_bit : kPadBits) {
+    SDL_SetJoystickVirtualButton(g_pad, static_cast<Uint8>(pad_bit.button), (buttons & pad_bit.bit) != 0);
+  }
+}
+
+// NativeBridge.padAxisNative(lx, ly): the left stick, -32767..32767 (up is negative y, as SDL reports it).
+JNIEXPORT void JNICALL Java_com_pvz_hd_NativeBridge_padAxisNative(JNIEnv*, jclass, jint lx, jint ly) {
+  if (!EnsurePad()) return;
+  SDL_SetJoystickVirtualAxis(g_pad, SDL_GAMEPAD_AXIS_LEFTX, static_cast<Sint16>(lx));
+  SDL_SetJoystickVirtualAxis(g_pad, SDL_GAMEPAD_AXIS_LEFTY, static_cast<Sint16>(ly));
 }
 
 }  // extern "C"
