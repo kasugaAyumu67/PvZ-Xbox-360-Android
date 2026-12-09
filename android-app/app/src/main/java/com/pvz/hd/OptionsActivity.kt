@@ -16,6 +16,10 @@ import android.widget.Toast
  * game settings and the extras. Each button cycles through its values; the game gets the choices at its next start.
  */
 class OptionsActivity : Activity() {
+    // The frame limit's slider and its label: VSync on disables the slider and shows the limit the game will use.
+    private var limitBar: SeekBar? = null
+    private var limitLabel: TextView? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val column = LinearLayout(this).apply {
@@ -38,13 +42,13 @@ class OptionsActivity : Activity() {
 
         section(column, getString(R.string.options_performance))
         addFrameLimit(column)
-        GameOptions.performanceChoices.forEach { addChoice(column, it) }
+        GameOptions.performanceChoices.forEach { addChoice(column, it) { refreshLimit() } }
 
         section(column, getString(R.string.options_game))
-        GameOptions.gameChoices.forEach { addChoice(column, it) }
+        GameOptions.gameChoices.forEach { addChoice(column, it) { } }
 
         section(column, getString(R.string.options_extras))
-        GameOptions.extraChoices.forEach { addChoice(column, it) }
+        GameOptions.extraChoices.forEach { addChoice(column, it) { } }
         column.addView(TextView(this).apply {
             text = getString(R.string.options_bonus_hint)
             textSize = 12f
@@ -97,7 +101,7 @@ class OptionsActivity : Activity() {
     }
 
     /** A button that cycles through the choice's values. Unset choices show "(del juego)". */
-    private fun addChoice(column: LinearLayout, choice: GameOptions.Choice) {
+    private fun addChoice(column: LinearLayout, choice: GameOptions.Choice, onChanged: () -> Unit) {
         val button = Button(this)
         fun show() {
             val stored = GameOptions.stored(this, choice)
@@ -109,6 +113,7 @@ class OptionsActivity : Activity() {
             val next = (choice.index(current) + 1) % choice.values.size
             GameOptions.set(this, choice, choice.values[next])
             show()
+            onChanged()
             if (choice.restart) Toast.makeText(this, R.string.options_restart, Toast.LENGTH_SHORT).show()
         }
         show()
@@ -117,28 +122,46 @@ class OptionsActivity : Activity() {
 
     /** The launcher's frame limit (FrameLimit), as a slider. */
     private fun addFrameLimit(column: LinearLayout) {
-        val limitLabel = TextView(this).apply { gravity = Gravity.CENTER; textSize = 14f }
-        column.addView(limitLabel, wrap(top = dp(8)))
+        val label = TextView(this).apply { gravity = Gravity.CENTER; textSize = 14f }
+        limitLabel = label
+        column.addView(label, wrap(top = dp(8)))
         val options = FrameLimit.OPTIONS
-        column.addView(SeekBar(this).apply {
+        val bar = SeekBar(this).apply {
             max = options.size - 1
             progress = options.indexOf(FrameLimit.get(this@OptionsActivity)).coerceAtLeast(0)
-            limitLabel.text = getString(R.string.frame_limit, options[progress])
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar, value: Int, fromUser: Boolean) {
-                    limitLabel.text = getString(R.string.frame_limit, options[value])
+                    label.text = getString(R.string.frame_limit, options[value])
                 }
                 override fun onStartTrackingTouch(bar: SeekBar) = Unit
                 override fun onStopTrackingTouch(bar: SeekBar) {
                     FrameLimit.set(this@OptionsActivity, options[bar.progress])
                 }
             })
-        }, wrap(top = dp(4)))
+        }
+        limitBar = bar
+        column.addView(bar, wrap(top = dp(4)))
         column.addView(TextView(this).apply {
             text = getString(R.string.frame_limit_hint)
             textSize = 12f
             gravity = Gravity.CENTER
         }, wrap(top = dp(4)))
+        refreshLimit()
+    }
+
+    /** With VSync on the slider is disabled and shows the limit the game will take from the display's refresh rate. */
+    private fun refreshLimit() {
+        val label = limitLabel ?: return
+        val bar = limitBar ?: return
+        if (GameOptions.vsyncOn(this)) {
+            bar.isEnabled = false
+            bar.alpha = 0.4f
+            label.text = getString(R.string.frame_limit_vsync, FrameLimit.effective(this))
+        } else {
+            bar.isEnabled = true
+            bar.alpha = 1f
+            label.text = getString(R.string.frame_limit, FrameLimit.get(this))
+        }
     }
 
     private fun wrap(top: Int = 0) = LinearLayout.LayoutParams(

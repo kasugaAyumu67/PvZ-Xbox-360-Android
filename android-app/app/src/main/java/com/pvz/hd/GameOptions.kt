@@ -41,8 +41,11 @@ object GameOptions {
     )
 
     // Rendimiento: what the device spends on the picture and the sound. Each one applies at the next start.
+    // On Android this is not a game cvar (the game has no DXGI sync): it sets the frame limit to the display's refresh
+    // rate and disables the slider (FrameLimit.effective). Off by default, so the phone keeps the slider's 60 FPS.
     val vsync = Choice(
-        "pvz_vsync", "Sincronización vertical", listOf("true", "false"), listOf("Activada", "Desactivada"), "true",
+        "pvz_vsync", "Sincronización vertical (ritmo de la pantalla)", listOf("true", "false"),
+        listOf("Activada", "Desactivada"), "false",
     )
     val renderScale = Choice(
         "pvz_render_scale", "Resolución de render", listOf("1", "2", "3", "4", "auto"),
@@ -127,7 +130,13 @@ object GameOptions {
         editor.apply()
     }
 
-    /** The command-line arguments for every choice the player has made, options and cheats alike. */
+    /** True when the player turned VSync (the display's refresh as the frame limit) on. */
+    fun vsyncOn(context: Context): Boolean = (stored(context, vsync) ?: vsync.defaultValue) == "true"
+
+    /**
+     * The command-line arguments for every choice the player has made, options and cheats alike. VSync is left out: it
+     * is not a game cvar on Android, its effect is the frame limit (FrameLimit.effective).
+     */
     fun arguments(context: Context): List<String> =
-        allChoices.mapNotNull { choice -> stored(context, choice)?.let { "--${choice.key}=$it" } }
+        allChoices.filter { it !== vsync }.mapNotNull { choice -> stored(context, choice)?.let { "--${choice.key}=$it" } }
 }

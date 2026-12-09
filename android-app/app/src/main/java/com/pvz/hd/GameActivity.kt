@@ -111,14 +111,16 @@ class GameActivity : SDLActivity() {
     override fun getLibraries(): Array<String> = arrayOf("c++_shared", "SDL3", "rexruntime", "main")
 
     /**
-     * --present_letterbox keeps the 16:9 frame undistorted. --pvz_frame_limit is the launcher's frame limit. The
-     * options the player set in Opciones y extras follow (GameOptions). With the performance log on, the game's
-     * frame-stall profiler and its audio timing lines are switched on too.
+     * --present_letterbox keeps the 16:9 frame undistorted. --pvz_frame_limit is the frame limit the player gets
+     * (FrameLimit.effective: the slider, or the display's refresh with VSync). The options and the keyboard keys the
+     * player set follow (GameOptions, KeyboardPrefs). With the performance log on, the game's frame-stall profiler, its
+     * audio timing lines and its frame pacing report are switched on too.
      */
     override fun getArguments(): Array<String> {
         val letterbox = GameOptions.displayMode(this) == GameOptions.DISPLAY_LETTERBOX
-        val args = mutableListOf("--present_letterbox=$letterbox", "--pvz_frame_limit=${FrameLimit.get(this)}")
+        val args = mutableListOf("--present_letterbox=$letterbox", "--pvz_frame_limit=${FrameLimit.effective(this)}")
         args += GameOptions.arguments(this)
+        args += KeyboardPrefs.arguments(this)
         if (perfOn) args += listOf("--pvz_hitch_profile=true", "--pvz_audio_trace=true")
         return args.toTypedArray()
     }

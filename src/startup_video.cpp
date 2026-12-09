@@ -58,7 +58,8 @@ struct FrameClock {
     previous = presented;
     const double elapsed = std::chrono::duration<double>(presented - report).count();
     if (elapsed >= 10) {
-      if (rex::cvar::Query<bool>("pvz_input_trace"))
+      // Also on with the performance log (pvz_hitch_profile), so each log shows the FPS the limit really gave.
+      if (rex::cvar::Query<bool>("pvz_input_trace") || rex::cvar::Query<bool>("pvz_hitch_profile"))
         REXLOG_INFO("PvZ frame pacing: {} presents / {:.3f}s = {:.2f} FPS (timer limit {}), longest {:.0f} ms", frames, elapsed,
             frames / elapsed, rex::cvar::Query<int32_t>("pvz_frame_limit"), longest);
       frames = 0; longest = 0; report = presented;

@@ -104,4 +104,13 @@
     <string name="editor_opacity">Opacidad</string>
     <string name="editor_reset">Restablecer</string>
     <string name="editor_done">Listo</string>
+    <string name="frame_limit_vsync">Límite de FPS: %d (lo marca la pantalla con la sincronización vertical)</string>
+    <string name="controls_keyboard_section">Teclado (PC)</string>
+    <string name="controls_keyboard_hint">Las teclas del juego de PC: la pala, las semillas 1 a 0 y la captura de pantalla. Funcionan con teclado físico o Bluetooth. Solo letras, números y F1 a F12.</string>
+    <string name="controls_keyboard_change">Cambiar teclas del juego</string>
+    <string name="controls_keyboard_reset">Restablecer teclas del teclado</string>
+    <string name="controls_keyboard_title">Teclas del juego</string>
+    <string name="controls_keyboard_press">Pulsa la tecla para: %s</string>
+    <string name="controls_keyboard_capture_hint">Pulsa la tecla que quieras usar. Atrás cancela.</string>
+    <string name="controls_keyboard_bad">Esa tecla no se puede usar. Usa letras, números o F1 a F12.</string>
 </resources>

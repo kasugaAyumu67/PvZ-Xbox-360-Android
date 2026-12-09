@@ -94,6 +94,24 @@ class ControlsActivity : Activity() {
             }
         }, wrap(top = dp(8)))
 
+        section(column, getString(R.string.controls_keyboard_section))
+        column.addView(TextView(this).apply {
+            text = getString(R.string.controls_keyboard_hint)
+            textSize = 12f
+            gravity = Gravity.CENTER
+        }, wrap(top = dp(8)))
+        column.addView(Button(this).apply {
+            text = getString(R.string.controls_keyboard_change)
+            setOnClickListener { showKeyboard() }
+        }, wrap(top = dp(8)))
+        column.addView(Button(this).apply {
+            text = getString(R.string.controls_keyboard_reset)
+            setOnClickListener {
+                KeyboardPrefs.reset(this@ControlsActivity)
+                toast(R.string.controls_reset_done)
+            }
+        }, wrap(top = dp(8)))
+
         setContentView(ScrollView(this).apply {
             isFillViewport = true
             addView(column, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -142,6 +160,42 @@ class ControlsActivity : Activity() {
                 toast(R.string.controls_remap_done)
                 showRemap()
             }
+            true
+        }
+        dialog.show()
+    }
+
+    /** The game's keyboard keys (PC Settings → Keyboard) with the key each one uses now. */
+    private fun showKeyboard() {
+        val keys = KeyboardPrefs.keys
+        val rows = keys.map { getString(R.string.controls_remap_row, it.label, KeyboardPrefs.name(this, it)) }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle(R.string.controls_keyboard_title)
+            .setItems(rows) { _, which -> captureKey(keys[which]) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** Waits for the next key the game can bind and makes it the key for [key]. Back or Cancel leaves it as it was. */
+    private fun captureKey(key: KeyboardPrefs.Key) {
+        lateinit var dialog: AlertDialog
+        dialog = AlertDialog.Builder(this)
+            .setTitle(getString(R.string.controls_keyboard_press, key.label))
+            .setMessage(R.string.controls_keyboard_capture_hint)
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+        dialog.setOnKeyListener { _, code, event ->
+            if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener true
+            if (code == KeyEvent.KEYCODE_BACK) return@setOnKeyListener false
+            val name = KeyboardPrefs.nameOf(code)
+            if (name == null) {
+                toast(R.string.controls_keyboard_bad)
+                return@setOnKeyListener true
+            }
+            KeyboardPrefs.set(this, key, name)
+            dialog.dismiss()
+            toast(R.string.controls_remap_done)
+            showKeyboard()
             true
         }
         dialog.show()

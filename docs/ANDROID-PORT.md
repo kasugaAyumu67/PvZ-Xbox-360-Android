@@ -421,3 +421,71 @@ Límites conocidos:
 4. *Controles → Mando Bluetooth*: asignar A a otro botón y comprobar que el juego responde al nuevo botón y no al anterior.
 5. *Trucos*: activar «Soles infinitos» y comprobar que la cifra no baja al plantar. Activar «Minijuegos desbloqueados»
    y entrar a dos filas de la página de minijuegos; luego probar que una de ellas arranca de verdad.
+
+### Sesión 10: opciones que no hacían nada, teclado del PC y rendimiento medido
+
+Logs analizados: `android-perf-20261209-075448` (322 s), `-114303` (29 s) y `-141853` (20 s), Xiaomi 2602BPC18G, MT6991,
+`limite_fps=90`, `therm=0` en todo momento (sin estrangulamiento térmico).
+
+**Qué dicen los logs (cifras medidas, no estimadas):**
+
+| Log | CPU media | GPU Commands | mali-compiler (1.er tercio → último) | PSS |
+|---|---|---|---|---|
+| 07:54 (322 s) | 164 % | 61 % | 27 % → 29 % (todo el tiempo) | 939 → 1.887 MB |
+| 11:43 (29 s) | 134 % | 43 % | 7 % → 29 % | 929 → 1.861 MB |
+| 14:18 (20 s) | 144 % | 41 % | 6 % → 27 % | 921 → 1.725 MB |
+
+Lectura:
+1. **El caché de pipelines (parche 0014) parece funcionar en arranques posteriores.** En los dos logs cortos, `mali-compiler`
+   empieza en 6–7 %, frente al 27–29 % constante del primero, que es el arranque con el caché vacío. Vuelve a subir al
+   27–29 % cuando aparecen escenas nuevas: esas pipelines aún no están en el caché. Es una inferencia de tres logs, no
+   una medida directa del caché; la prueba definitiva es la línea `VulkanPipelineCache ... (N bytes loaded ...)` del log
+   del juego.
+2. **La memoria sube a ~1,8–1,9 GB en los tres logs y se estabiliza**, no hay fuga continua.
+3. **No hay estrangulamiento térmico ni paradas de más de 2 s.** Los huecos de 2 s son el intervalo de muestreo.
+4. **Los logs no traen líneas `PARADA`, aunque tienen huecos de 2 s.** `PerfLogger.kt` ya las escribe desde la sesión 6,
+   así que estos logs se generaron con un build anterior a ese cambio. Conviene repetir la prueba con el APK actual.
+5. Los logs no registran FPS. Esta sesión lo arregla (ver abajo).
+
+**Opciones que no hacían nada (corregido):**
+- **Sincronización vertical**, activada por defecto, **no tenía efecto en Android.** El ritmo de DXGI (`display_sync.cpp`)
+  solo existe en Windows; en el teléfono `InstallDisplaySync` y `WaitForDisplayRefresh` devuelven `false`. El ritmo lo
+  pone siempre el temporizador de `FrameClock` con `pvz_frame_limit`. Ahora, en Android, *sincronización vertical* significa
+  *ritmo de la pantalla*: el límite pasa a ser el refresco del panel (60–100 Hz, tope 100), y el deslizador de FPS se
+  desactiva y muestra el valor que se usará. Por defecto está **desactivada**, para que el teléfono siga a 60 FPS como antes
+  y no suba la carga de GPU sin que el jugador lo pida. El límite de FPS sí funcionaba: se pasa con `--pvz_frame_limit`
+  y lo aplica `FrameClock`.
+- **Límite de FPS**: el registro de rendimiento ahora muestra el límite efectivo y si VSync está activo.
+- **Importar guardados**: un archivo que no es zip se decía "no contiene guardados"; ahora dice "no se pudo leer".
+
+**Lo que se añadió:**
+- **Teclado (PC)** en *Controles del juego*: pala, captura de pantalla y semillas 1 a 0, tomadas del repo de PC
+  (`key_bindings.cpp`, cvars `pvz_key_*`). Se capturan con una tecla física o Bluetooth; solo letras, números y F1 a F12.
+  Si una tecla ya la usa otra acción, se intercambian, como en el remapeo del mando. `KeyboardPrefs.kt`.
+- **Contador de FPS en el registro**: `FrameClock` escribe `frame pacing: X FPS` también con `--pvz_hitch_profile` (que
+  activa el registro de rendimiento). Así cada log dice qué FPS dio el límite de verdad. (`src/startup_video.cpp`)
+
+**Cosas del repo de PC que no entran en el launcher:** el modo de pantalla (ventana, pantalla completa, sin bordes) queda
+cubierto por 16:9 con bordes y estirada del layout; la sin estirar sigue pendiente, como pidió el usuario. Las demás
+filas de *PC Settings* (intro, pausa, idioma, resolución, VSync, teclado) ya están en el launcher.
+
+**Trucos: estado real (sin cambios en esta sesión).** Los trucos pendientes siguen deshabilitados, porque no hay datos
+para hacerlos bien:
+- **Jardín zen completo** necesita el offset de cada planta y escenario desbloqueable. El repo de PC no los tiene (solo
+  `ZenGarden::OpenStore`, `game_settings.cpp`).
+- **Desbloquear todos los logros** necesita la API de `rex::system::AchievementManager`, que está en el SDK, no en el zip.
+- **Desbloquear todo** depende de los dos anteriores, así que sigue sin prometerse.
+
+**Sin verificar (la primera prueba real es CI y el teléfono):**
+- Compilación de `FrameLimit.kt`, `KeyboardPrefs.kt`, `OptionsActivity.kt`, `ControlsActivity.kt` y `GameOptions.kt`. No hay
+  Gradle ni kotlinc en este entorno. Se revisaron a mano: todos los `R.string` existen, y los paréntesis y llaves están
+  equilibrados (la comprobación de llaves da un falso positivo en `MainActivity.kt`, que no se tocó, igual que antes).
+- `src/startup_video.cpp`: cambio de una condición en el registro de ritmo. Compilación de la biblioteca nativa en CI.
+- Que el teclado del PC llegue al juego por `--pvz_key_*`. Probar con un teclado físico: pala con `X`, semilla 1 con `1`.
+
+**Qué probar, en orden:**
+1. Opciones → *Sincronización vertical* desactivada → el deslizador responde; con 60 FPS, la línea `frame pacing: ~60.00 FPS`
+   del log del juego debe confirmarlo (activar *Registrar rendimiento*).
+2. *Sincronización vertical* activada → el deslizador se desactiva y el registro muestra el refresco del teléfono (tope 100).
+3. Controles → *Teclado (PC)* → cambiar la pala a otra letra, jugar, comprobar que responde a la nueva.
+4. Repetir una misma partida dos veces y comparar `mali-compiler` del primer tercio del registro: debe bajar en la segunda.

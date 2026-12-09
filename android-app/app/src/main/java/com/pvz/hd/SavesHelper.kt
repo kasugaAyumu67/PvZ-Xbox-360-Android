@@ -66,11 +66,13 @@ object SavesHelper {
         val root = userDir(context).apply { mkdirs() }
         val canonicalRoot = root.canonicalPath + File.separator
         var restored = 0
+        var entries = 0
         val opened = runCatching {
             context.contentResolver.openInputStream(uri)!!.use { input ->
                 ZipInputStream(input).use { zip ->
                     while (true) {
                         val entry = zip.nextEntry ?: break
+                        entries++
                         if (entry.isDirectory) continue
                         val target = File(root, entry.name).canonicalFile
                         if (!target.path.startsWith(canonicalRoot)) continue
@@ -81,7 +83,8 @@ object SavesHelper {
                 }
             }
         }
-        return if (opened.isSuccess) restored else -1
+        // Not a zip (or a broken one) has no entries: that is a failed import, not an empty save file.
+        return if (opened.isSuccess && entries > 0) restored else -1
     }
 
     /** True where MediaStore writes to Downloads without a storage permission (Android 10 and later). */
