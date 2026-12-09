@@ -243,3 +243,21 @@ del SDK; si cae en un hilo de juego, es código del juego.
   `mali-compiler` a 60 y a 90.
 - **Launcher.** La pantalla de inicio está dentro de un `ScrollView` y se desliza de arriba abajo, también en
   horizontal.
+
+### Sesión 6: corrección del análisis anterior y exportación de todos los logs
+
+Log analizado: `android-perf-20261208-195107` (597 muestras en 659 s, `limite_fps=90`, sin líneas `PvZ audio`).
+
+- **Corrección.** En la sesión 4 dije que había una parada del proceso de 1–2 s cada ~10 s. No está probado. Este log
+  no tiene ninguna línea `PARADA`, aunque tiene 60 huecos de un segundo, cada ~10,5 s. Eso significa que el proceso
+  sí se muestreó en el segundo hueco; lo que falló fue la muestra: una excepción dentro de `sample()`, que
+  `runCatching` se tragaba sin escribir nada en el archivo. Ahora cualquier excepción se escribe como línea `ERROR`, y
+  las paradas se miden entre despertares, así que las dos cosas quedan registradas.
+- **Lo que sí muestra el log.** El driver Mali compila durante toda la sesión: `mali-compiler` promedia 30 % (máx. 42 %)
+  en los primeros 100 s y en el resto (26 % y 31 %). No es calentamiento: se crean pipelines nuevos sin parar. `GPU
+  Commands` promedia 66 %. La memoria sube de 907 MB a 1.544 MB (pico 1.814 MB).
+- **Exportación.** *Exportar registros* ahora copia hasta 8 archivos de la carpeta `logs` a `Descargas/PvZ`: los
+  registros de rendimiento y los logs del juego, donde están las líneas `PvZ audio 1 s`.
+- **Audio.** Sin líneas de audio no hay diagnóstico. Con esta versión, el log del juego trae las líneas
+  `PvZ audio 1 s` (huecos entre entregas de bloques, RMS). El arreglo real sigue dependiendo del código del SDK de
+  ReXGlue v0.10.0 (`src/audio/`, `src/ui/vulkan/`), que no está en los zips.

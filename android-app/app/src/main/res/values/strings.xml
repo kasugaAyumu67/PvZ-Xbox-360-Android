@@ -11,8 +11,8 @@
     <string name="status_copy_failed">No se pudo copiar el paquete. Revisa el espacio libre y vuelve a elegirlo.</string>
     <string name="perf_log">Registrar rendimiento (para depurar)</string>
     <string name="perf_log_hint">Guarda un archivo por partida en la carpeta logs de la app: uso de CPU por hilo, reloj, temperatura y memoria, una línea por segundo.</string>
-    <string name="perf_export">Exportar último registro a Descargas</string>
-    <string name="perf_exported">Registro copiado a Descargas/PvZ.</string>
+    <string name="perf_export">Exportar registros a Descargas</string>
+    <string name="perf_exported">%d archivo(s) copiados a Descargas/PvZ.</string>
     <string name="perf_export_failed">No hay registro que exportar, o no se pudo copiar.</string>
     <string name="frame_limit">Límite de FPS: %d</string>
     <string name="frame_limit_hint">Más FPS exige más GPU. Si el juego se atasca o se para, vuelve a 60. 100 es lo máximo que dibuja el juego.</string>

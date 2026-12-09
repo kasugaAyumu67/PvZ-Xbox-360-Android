@@ -34,7 +34,7 @@ class PerfLogger(private val context: Context, private val file: File) {
     private val startedAt = System.currentTimeMillis()
     private val startedUptime = android.os.SystemClock.uptimeMillis()
     private var lastUptime = 0L
-    private var longestStallMs = 0L
+    private var lastWake = 0L
     private var lastProcessTicks = -1L
     private val lastThreadTicks = HashMap<Int, Long>()
     private var running = false
@@ -42,7 +42,22 @@ class PerfLogger(private val context: Context, private val file: File) {
     private val tick = object : Runnable {
         override fun run() {
             if (!running) return
-            runCatching { sample() }.onFailure { Log.w(TAG, "perf sample failed", it) }
+            val started = android.os.SystemClock.uptimeMillis()
+            // A gap between two wake-ups is measured on the wake-ups themselves, so a sample that fails still counts
+            // as a sample period: the failure is then written to the log, not lost.
+            if (lastWake != 0L && started - lastWake > STALL_MS) {
+                val at = (started - startedUptime) / 1000.0
+                runCatching {
+                    file.appendText(String.format(Locale.US, "PARADA t=%.1fs duracion=%.1fs\n", at, (started - lastWake) / 1000.0))
+                }
+            }
+            lastWake = started
+            runCatching { sample() }.onFailure { error ->
+                Log.w(TAG, "perf sample failed", error)
+                runCatching {
+                    file.appendText("ERROR t=${(System.currentTimeMillis() - startedAt) / 1000}s ${error.javaClass.simpleName}: ${error.message}\n")
+                }
+            }
             handler.postDelayed(this, INTERVAL_MS)
         }
     }
@@ -77,13 +92,6 @@ class PerfLogger(private val context: Context, private val file: File) {
         val dtMs = (now - lastUptime).coerceAtLeast(1L)
         val firstSample = lastUptime == 0L
         lastUptime = now
-        // The sampler wakes once a second. A longer gap means the whole process was not scheduled (a freeze):
-        // logged on its own line, with the time it started, so it can be matched with the game's hitch lines.
-        if (!firstSample && dtMs > STALL_MS) {
-            val at = (now - startedUptime) / 1000.0
-            file.appendText(String.format(Locale.US, "PARADA t=%.1fs duracion=%.1fs\n", at, dtMs / 1000.0))
-            longestStallMs = maxOf(longestStallMs, dtMs)
-        }
 
         // Process CPU: utime + stime (clock ticks, 100 per second on Android).
         val processTicks = parseTicks(File("/proc/self/stat").readText()) ?: 0L
@@ -129,6 +137,7 @@ class PerfLogger(private val context: Context, private val file: File) {
         private const val KEY_ENABLED = "perf_log"
         private const val KEEP_FILES = 5
         private const val STALL_MS = 1500L
+        private const val EXPORT_MAX = 8
 
         fun enabled(context: Context): Boolean =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, false)
@@ -154,11 +163,18 @@ class PerfLogger(private val context: Context, private val file: File) {
                 ?.maxByOrNull { it.name }
 
         /**
-         * Copies the newest log to Download/PvZ, where the Files app can open and share it. Works on a release
-         * APK too: MediaStore lets an app write its own files to Downloads without any permission (Android 10+).
+         * Copies the newest logs to Download/PvZ: the performance logs and the game's own logs (the audio lines are
+         * in the game's log). Works on a release APK: MediaStore lets an app write its own files to Downloads without
+         * any permission (Android 10+). Returns how many files were copied.
          */
-        fun exportLatest(context: Context): Boolean {
-            val source = newestLog(context) ?: return false
+        fun exportLogs(context: Context): Int {
+            val folder = File(PvzPaths.appRoot(context), "logs")
+            val files = folder.listFiles { f -> f.isFile && (f.name.endsWith(".log") || f.name.endsWith(".txt")) }
+                .orEmpty().sortedByDescending { it.lastModified() }.take(EXPORT_MAX)
+            return files.count { copyToDownloads(context, it) }
+        }
+
+        private fun copyToDownloads(context: Context, source: File): Boolean {
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, source.name)
                 put(MediaStore.Downloads.MIME_TYPE, "text/plain")

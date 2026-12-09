@@ -97,10 +97,10 @@ class MainActivity : Activity() {
         column.addView(Button(this).apply {
             text = getString(R.string.perf_export)
             setOnClickListener {
-                val ok = PerfLogger.exportLatest(this@MainActivity)
+                val copied = PerfLogger.exportLogs(this@MainActivity)
                 Toast.makeText(
                     this@MainActivity,
-                    getString(if (ok) R.string.perf_exported else R.string.perf_export_failed),
+                    if (copied > 0) getString(R.string.perf_exported, copied) else getString(R.string.perf_export_failed),
                     Toast.LENGTH_LONG,
                 ).show()
             }
