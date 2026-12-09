@@ -77,27 +77,26 @@ class OptionsActivity : Activity() {
         }, wrap(top = dp(24)))
     }
 
-    /** The display: 16:9 with borders, or the frame stretched to the screen. The unstretched full screen comes later. */
+    /** The display: 16:9 with black bars, 16:9 with the bars filled from the picture's edge, or the frame stretched. */
     private fun addDisplay(column: LinearLayout) {
         val button = Button(this)
         fun show() {
-            val label = if (GameOptions.displayMode(this) == GameOptions.DISPLAY_STRETCH)
-                getString(R.string.display_stretch) else getString(R.string.display_letterbox)
+            val label = when (GameOptions.displayMode(this)) {
+                GameOptions.DISPLAY_UNSTRETCHED -> getString(R.string.display_unstretched)
+                GameOptions.DISPLAY_STRETCH -> getString(R.string.display_stretch)
+                else -> getString(R.string.display_letterbox)
+            }
             button.text = getString(R.string.display_row, label)
         }
         button.setOnClickListener {
-            val next = if (GameOptions.displayMode(this) == GameOptions.DISPLAY_STRETCH)
-                GameOptions.DISPLAY_LETTERBOX else GameOptions.DISPLAY_STRETCH
+            val modes = GameOptions.displayModes
+            val next = modes[(modes.indexOf(GameOptions.displayMode(this)) + 1) % modes.size]
             GameOptions.setDisplayMode(this, next)
             show()
             Toast.makeText(this, R.string.options_restart, Toast.LENGTH_SHORT).show()
         }
         show()
         column.addView(button, wrap(top = dp(8)))
-        column.addView(Button(this).apply {
-            text = getString(R.string.display_unstretched_soon)
-            isEnabled = false
-        }, wrap(top = dp(8)))
     }
 
     /** A button that cycles through the choice's values. Unset choices show "(del juego)". */

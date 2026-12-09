@@ -103,13 +103,21 @@ object GameOptions {
         editor.apply()
     }
 
-    // The display choice is not a game cvar: GameActivity turns it into --present_letterbox.
+    // The display choice is not a game cvar: GameActivity turns it into --present_letterbox and --present_edge_fill.
     const val DISPLAY_LETTERBOX = "letterbox"
+    const val DISPLAY_UNSTRETCHED = "unstretched"
     const val DISPLAY_STRETCH = "stretch"
 
-    /** [DISPLAY_LETTERBOX] (16:9 with borders, the default) or [DISPLAY_STRETCH] (the frame fills the screen). */
+    /** The modes in the order the Opciones button cycles them. */
+    val displayModes = listOf(DISPLAY_LETTERBOX, DISPLAY_UNSTRETCHED, DISPLAY_STRETCH)
+
+    /**
+     * [DISPLAY_LETTERBOX] (16:9 with black bars, the default), [DISPLAY_UNSTRETCHED] (16:9 undistorted, the bars filled
+     * with the picture's edge) or [DISPLAY_STRETCH] (the frame fills the screen). An unknown stored value counts as the
+     * default, so a damaged preference can never break the game start.
+     */
     fun displayMode(context: Context): String =
-        prefs(context).getString(PREFIX + "display", DISPLAY_LETTERBOX) ?: DISPLAY_LETTERBOX
+        prefs(context).getString(PREFIX + "display", DISPLAY_LETTERBOX)?.takeIf { it in displayModes } ?: DISPLAY_LETTERBOX
 
     fun setDisplayMode(context: Context, mode: String) {
         prefs(context).edit().putString(PREFIX + "display", mode).apply()

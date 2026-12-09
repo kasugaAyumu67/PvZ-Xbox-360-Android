@@ -117,8 +117,11 @@ class GameActivity : SDLActivity() {
      * audio timing lines and its frame pacing report are switched on too.
      */
     override fun getArguments(): Array<String> {
-        val letterbox = GameOptions.displayMode(this) == GameOptions.DISPLAY_LETTERBOX
-        val args = mutableListOf("--present_letterbox=$letterbox", "--pvz_frame_limit=${FrameLimit.effective(this)}")
+        val mode = GameOptions.displayMode(this)
+        val args = mutableListOf("--present_letterbox=${mode != GameOptions.DISPLAY_STRETCH}",
+            "--pvz_frame_limit=${FrameLimit.effective(this)}")
+        // The unstretched mode fills the bars with the picture's edge (SDK patch 0016, present_edge_fill).
+        if (mode == GameOptions.DISPLAY_UNSTRETCHED) args += "--present_edge_fill=true"
         args += GameOptions.arguments(this)
         args += KeyboardPrefs.arguments(this)
         if (perfOn) args += listOf("--pvz_hitch_profile=true", "--pvz_audio_trace=true")
