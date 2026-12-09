@@ -514,7 +514,7 @@ class PvzAAudioSystem final : public rex::audio::AudioSystem {
   explicit PvzAAudioSystem(rex::runtime::FunctionDispatcher* function_dispatcher)
       : AudioSystem(function_dispatcher) {}
 
-  X_STATUS CreateDriver(size_t index, rex::thread::Semaphore* semaphore,
+  rex::X_STATUS CreateDriver(size_t index, rex::thread::Semaphore* semaphore,
                         rex::audio::AudioDriver** out_driver) override {
     auto driver = std::make_unique<PvzAAudioDriver>(memory_, semaphore);
     if (driver->Initialize()) {
