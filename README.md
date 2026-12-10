@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/logo.png" alt="Plants vs. Zombies: Console Edition" width="460">
+  <img src="docs/images/android-logo.png" alt="Plants vs. Zombies: Console Edition for Android" width="460">
 </p>
 
 <p align="center">
