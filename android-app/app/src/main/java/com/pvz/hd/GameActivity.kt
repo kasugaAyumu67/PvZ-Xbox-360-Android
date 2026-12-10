@@ -59,6 +59,8 @@ class GameActivity : SDLActivity() {
         // Lifecycle trace (logcat tag PvZ): saved state means Android recreated the activity after a stop.
         Log.i(tag, "lifecycle: onCreate saved=${savedInstanceState != null}")
         super.onCreate(savedInstanceState)
+        // The importer checks this flag. It stays set from the moment the game activity exists until it is destroyed.
+        GameSession.running = true
         hideSystemBars()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
@@ -108,6 +110,7 @@ class GameActivity : SDLActivity() {
 
     override fun onDestroy() {
         Log.i(tag, "lifecycle: onDestroy finishing=$isFinishing")
+        GameSession.running = false
         main.removeCallbacks(hideBars)
         perfLogger?.stop()
         perfLogger = null

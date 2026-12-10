@@ -4,6 +4,7 @@
 #include "mouse_bridge.h"
 #include "input_backend.h"
 #include "game_settings.h"
+#include "guest_layout.h"
 #include "pc_text_runtime.h"
 #include <rex/cvar.h>
 #include <rex/hook.h>
@@ -104,9 +105,15 @@ void ApplyLauncherCheats(uint8_t* b, uint32_t manager, uint32_t app, uint32_t pr
     Write(b, profile + 0x220, kCoinTarget);
   // Sun on the lawn (Board +0x55F4), only while the board is live.
   const auto board = Read(b, app + 0x900);
-  if (board && rex::cvar::Query<bool>("pvz_cheat_infinite_suns") && pvz::guest::LiveWidget(b, manager, board) &&
-      Read(b, board) == 0x820B728C && Read(b, board + 0x55F4) < kSunTarget)
+  const bool suns_on = board && rex::cvar::Query<bool>("pvz_cheat_infinite_suns") &&
+      pvz::guest::LiveWidget(b, manager, board) && Read(b, board) == 0x820B728C;
+  if (suns_on && Read(b, board + 0x55F4) < kSunTarget)
     Write(b, board + 0x55F4, kSunTarget);
+  // Versus: the zombies' brains are the board's second resource (Board +0x55F8, sun[1]). The same cheat keeps them
+  // at the same target. Only the VS board is changed; the other modes keep their own use of that field.
+  if (suns_on && pvz::layout::BoardMode(b, board) == pvz::layout::kModeVersus &&
+      Read(b, board + 0x55F8) < kSunTarget)
+    Write(b, board + 0x55F8, kSunTarget);
 }
 uint32_t Call(PPCContext& ctx, uint8_t* b, PPCFunc* fn, std::initializer_list<uint32_t> args) {
   PPCContext work = ctx; work.r1.u32 -= 0x800;

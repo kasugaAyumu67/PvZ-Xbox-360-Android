@@ -719,6 +719,27 @@ void HideUnselectedCursor(uint32_t controls, uint8_t* base) {
   base[controls + 0xC5] = 0;
 }
 
+// Whack-a-Zombie hammer diagnostics (only with --pvz_hitch_profile or --pvz_input_trace). The hammer is drawn only when
+// every condition below holds; a line is written when any of them changes, so a missing hammer shows which one failed:
+// mouse owner (a controller press hands ownership to the pad), PC cursor mode, the seed bank and controls being the
+// mouse player's, and the cursor type (7 = hammer). Diagnostics only: nothing here changes the game's state.
+void TraceWhackHammer(uint32_t controls, uint8_t* base) {
+  if (!(REXCVAR_GET(pvz_input_trace) || rex::cvar::Query<bool>("pvz_hitch_profile"))) return;
+  const auto board = Read(base, controls + 0x44);
+  const auto app = Read(base, controls + 0x20);
+  if (!board || !app || Read(base, board) != kBoard || GameMode(base, app) != kModeWhackAZombie) return;
+  const auto cursor = MouseCursor(board, base);
+  const std::array state{
+      uint32_t(MouseActive()), uint32_t(PcMouseMode()), uint32_t(PlantMouse(controls, base)),
+      uint32_t(selection.packet >= 0), uint32_t(selection.usable_seed), uint32_t(selection.shovel),
+      cursor ? Read(base, cursor + 0x4C) : uint32_t(-1)};
+  static std::array<uint32_t, 7> previous{~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u};
+  if (state == previous) return;
+  previous = state;
+  REXLOG_INFO("PvZ whack hammer: mouse_active {} pc_mode {} plant_mouse {} packet {} usable_seed {} shovel {} cursor_type {}",
+      state[0], state[1], state[2], state[3], state[4], state[5], int32_t(state[6]));
+}
+
 void CancelCobAimNative(PPCContext& ctx, uint8_t* base, uint32_t controls);
 void ApplyPointer(PPCContext& ctx, uint32_t controls, uint8_t* base,
     std::optional<pvz::Point> position = std::nullopt);
@@ -2778,6 +2799,7 @@ REX_HOOK_RAW(sub_8218B8A0) {
   pad_update = saved_pad_update;
   if (PcMouseMode()) ApplyPointer(ctx, controls, base);
   HideUnselectedCursor(controls, base);
+  TraceWhackHammer(controls, base);
   if (MouseActive() && PlantMouse(controls, base)) {
     const auto game_mode = GameMode(base, Read(base, controls + 0x20));
     puzzle_highlights.clear();

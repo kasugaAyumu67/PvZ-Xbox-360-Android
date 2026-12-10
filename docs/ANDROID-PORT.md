@@ -488,3 +488,77 @@ para hacerlos bien:
 2. *Sincronización vertical* activada → el deslizador se desactiva y el registro muestra el refresco del teléfono (tope 100).
 3. Controles → *Teclado (PC)* → cambiar la pala a otra letra, jugar, comprobar que responde a la nueva.
 4. Repetir una misma partida dos veces y comparar `mali-compiler` del primer tercio del registro: debe bajar en la segunda.
+
+### Sesión 11: lista de cosas por hacer (`cosas por hacer al port.txt`)
+
+Estado de cada punto de la lista. Lo que no se pudo cerrar desde el entorno queda dicho con su razón.
+
+| Punto | Estado | Qué hay |
+|---|---|---|
+| 1. Solo horizontal | Ya estaba | `AndroidManifest.xml`: `sensorLandscape` en todas las actividades, y `GameActivity` lo fija en `onCreate`. Nunca gira a vertical. |
+| 2. Sin pantalla negra ni vuelta al launcher al minimizar | **Sin cerrar** | Depende del SDK (presentador Vulkan y pérdida de superficie al pasar a segundo plano). Ningún parche actual lo trata y el código del SDK 0.10.0 no está en este zip, así que no se puede escribir el parche a ciegas. Siguiente paso: el código del presentador de ReXGlue y el log de `adb logcat` al minimizar. |
+| 3. Importar y exportar guardados | **Corregido** | Ver abajo. |
+| 4. Bugs del repo de PC que afectan al juego | Pendiente | Lista grande; no se empezó. |
+| 5. Mola mazo (Whack-a-Zombie) | **Diagnóstico, sin cambio de lógica** | Ver abajo. |
+| 6. Soles infinitos también para cerebros en versus | **Hecho** | Ver abajo. |
+| 7. Desbloquear todo | Pendiente | Ver nota sobre logros más abajo. |
+| 8. Ultrawide sin estirar | Pendiente (último, como pidió) | Sin cambios. |
+
+#### Guardados (punto 3)
+
+Causas encontradas en el código:
+
+1. **La protección contra importar con el juego abierto nunca se activaba.** `GameSession.running` se leía en el importador
+   pero nadie lo ponía a `true`. Si el juego seguía vivo en segundo plano (pulsaste Inicio y no lo cerraste), el importador
+   reemplazaba los archivos mientras el juego conservaba su perfil en memoria, y al guardar de nuevo escribía su progreso
+   anterior encima. Eso encaja con «regresar niveles» y «mezclar niveles». Ahora `GameActivity` la pone a `true` en `onCreate`
+   y a `false` en `onDestroy`, y el importador se niega si está activa.
+2. **Un zip sin perfil podía sustituir los guardados.** `profileRoot` devolvía la carpeta del zip aunque no tuviera
+   `584109FF`, así que un zip cualquiera borraba los guardados (la copia anterior quedaba en `user-before-import`, pero
+   el jugador no lo sabía). Ahora el importador exige un perfil y avisa si no lo hay (`saves_import_no_profile`).
+3. **Zips del PC con la carpeta anidada.** La búsqueda del perfil solo miraba un nivel. Ahora baja hasta tres niveles, así
+   que sirve un zip como `runtime-data/level-1-10/user/584109FF/...`.
+
+Archivos: `SavesHelper.kt`, `SavesActivity.kt`, `GameActivity.kt`, `res/values/strings.xml`.
+
+Qué probar: (a) jugar, pulsar Inicio, abrir la app de nuevo, Guardados → Importar: debe decir que cierres el juego.
+(b) Importar un zip exportado hace una hora, jugar un nivel, cerrar, volver a abrir: el progreso debe ser el del zip.
+(c) Importar un zip que no sea de PvZ: debe avisar y no cambiar nada.
+
+Sin verificar: no hay Gradle ni kotlinc en el entorno. Los cambios se revisaron a mano (llaves y paréntesis balanceados).
+
+#### Soles infinitos en versus (punto 6)
+
+En `Board.h`, `sun[2]` ocupa `+0x55F4` y `+0x55F8`. En versus, el sol es del lado de las plantas y los cerebros del lado
+de los zombis (`mouse_bridge.cpp`, `PcCollect`). El truco ya escribía `+0x55F4`; ahora, en el tablero de versus, también
+repone `+0x55F8` a 9990 con el mismo interruptor. Los demás modos no se tocan.
+
+**Inferido, no medido:** que `+0x55F8` sea exactamente el contador de cerebros. Se confirma con el log del juego
+(`PvZ local board mode ... resources X,Y`, activo con `--pvz_input_trace`): en versus, el segundo número debe ser el de los
+cerebros del lado zombi y subir al colocar un gravestone. Archivo: `src/pc_menus.cpp`.
+
+#### Mola mazo (punto 5)
+
+El martillo es el cursor tipo 7 (`MouseCursor + 0x4C`). Para que aparezca y para que un toque golpee un zombi, hacen falta a
+la vez: `MouseActive()` (el ratón es el dueño de la entrada), `PcMouseMode()`, `PlantMouse()` (el mando del ratón es el
+jugador 1) y la mano vacía. En `PublishControllerActivity` (`mouse_bridge.cpp`), **cualquier actividad de mando le quita
+la propiedad al ratón** (`pvz_input_auto_switch` está en `true`). En Android, el botón A virtual y el mando Bluetooth
+cuentan como mando, así que tras pulsar A, el martillo deja de dibujarse y los toques dejan de llegar al minijuego hasta
+que se vuelve a tocar la pantalla. Es la explicación más probable, pero no está confirmada.
+
+Para confirmarla sin adivinar, se añadió `TraceWhackHammer` (`mouse_bridge.cpp`): escribe una línea
+`PvZ whack hammer: mouse_active … pc_mode … plant_mouse … cursor_type …` cada vez que cambia alguna condición, solo con
+`--pvz_hitch_profile` (la activa el registro de rendimiento) o `--pvz_input_trace`, y solo en Whack-a-Zombie. No cambia
+el estado del juego.
+
+Qué probar: jugar Whack-a-Zombie con el registro activado. Si el martillo falta, la última línea dirá si falla
+`mouse_active` (y entonces `plant_mouse` o `cursor_type`). Si `mouse_active 0` aparece justo después de pulsar A o de usar
+el mando, se confirma la causa; el siguiente paso sería no dejar que el botón A virtual cambie el dueño en Android.
+
+#### Logros y «desbloquear todo» (punto 7)
+
+`pc_menus.cpp` ya tiene `UnlockLauncherAchievements()`, que llama a `ListAchievements` y `UnlockAchievement` del
+`rex::system::AchievementManager`. Esta sesión no la probó. Lo que sigue sin resolver es el jardín zen completo, que
+necesita los offsets de cada planta y escenario desbloqueable, y por eso «desbloquear todo» sigue deshabilitado.
+Las notas de sesiones anteriores decían que los logros estaban pendientes; eso ya no es exacto y debe revisarse
+con una prueba real.

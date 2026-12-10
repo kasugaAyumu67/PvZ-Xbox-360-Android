@@ -58,15 +58,22 @@ object SavesHelper {
         }
     }
 
-    /** The folder that holds the profile (584109FF). A zip made from the user folder has it at the top; a zip that nests
-     * the user folder one level down has it there. */
+    /** The folder that holds the profile (584109FF), as the game writes it: user/584109FF/profile/User/<id>. */
     private const val PROFILE_FOLDER = "584109FF"
 
-    /** The folder that holds the profile: the staging folder itself, or the one folder below it that does. */
-    private fun profileRoot(staging: File): File {
+    /**
+     * The folder that holds the profile, searched down to three levels: a zip made from the user folder has the profile
+     * at the top, a zip that nests the user folder (for example runtime-data/level-1-10/user from the PC packages) has it
+     * deeper. Returns null when the zip has no profile, so an unrelated zip can never replace the saves.
+     */
+    private fun profileRoot(staging: File, depth: Int = 0): File? {
         if (File(staging, PROFILE_FOLDER).isDirectory) return staging
-        return staging.listFiles { file -> file.isDirectory && File(file, PROFILE_FOLDER).isDirectory }
-            ?.firstOrNull() ?: staging
+        if (depth >= 3) return null
+        val children = staging.listFiles { file -> file.isDirectory } ?: return null
+        for (child in children.sortedBy { it.name }) {
+            profileRoot(child, depth + 1)?.let { return it }
+        }
+        return null
     }
 
     /**
@@ -75,9 +82,11 @@ object SavesHelper {
      * (a game_N.dat the zip does not have) would otherwise survive the import and show up in the wrong level. The
      * previous folder is kept as user-before-import, and it comes back if the swap fails, so the device never ends
      * with half of each. Entries that would leave the folder are skipped. Returns the number of files restored, or -1
-     * when the file is not a zip with entries.
+     * when the file is not a zip with entries, and -2 when it is a zip without a profile.
      */
     fun importFrom(context: Context, uri: Uri): Int {
+        // The game keeps its profile in memory and writes it back; importing over a running game is refused by the caller.
+        if (GameSession.running) return -3
         val root = userDir(context)
         val parent = root.parentFile ?: return -1
         parent.mkdirs()
@@ -108,7 +117,12 @@ object SavesHelper {
             staging.deleteRecursively()
             return -1
         }
+        // A zip without a profile is not a save file: refuse it before anything on the device is touched.
         val source = profileRoot(staging)
+        if (source == null) {
+            staging.deleteRecursively()
+            return -2
+        }
         val installed = runCatching {
             backup.deleteRecursively()
             if (root.exists() && !root.renameTo(backup)) error("cannot move the current saves aside")

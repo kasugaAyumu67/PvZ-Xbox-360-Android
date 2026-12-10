@@ -80,6 +80,7 @@
     <string name="saves_import_no">Cancelar</string>
     <string name="saves_import_done">%d archivo(s) restaurados. La app se reiniciará para cargarlos.</string>
     <string name="saves_import_busy">Cierra el juego antes de importar guardados.</string>
+    <string name="saves_import_no_profile">Este zip no contiene un perfil de PvZ (carpeta 584109FF). No se ha cambiado ningún guardado.</string>
     <string name="saves_import_empty">El archivo no contiene guardados.</string>
     <string name="saves_import_failed">No se pudo leer el archivo. Elige un zip de guardados.</string>
     <string name="cheat_row">%1$s: %2$s</string>

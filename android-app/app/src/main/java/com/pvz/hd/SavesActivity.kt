@@ -104,6 +104,14 @@ class SavesActivity : Activity() {
             return
         }
         val restored = SavesHelper.importFrom(this, uri)
+        if (restored == -3) {
+            Toast.makeText(this, R.string.saves_import_busy, Toast.LENGTH_LONG).show()
+            return
+        }
+        if (restored == -2) {
+            Toast.makeText(this, R.string.saves_import_no_profile, Toast.LENGTH_LONG).show()
+            return
+        }
         if (restored > 0) {
             // The process restarts after the import, so the next game start reads the imported saves from disk and
             // nothing kept in memory (the profile, open save files) can write the old progress back over them.
