@@ -35,6 +35,7 @@ class CheatsActivity : Activity() {
         GameOptions.cheatInfiniteSuns to R.string.cheat_infinite_suns,
         GameOptions.cheatInfiniteMoney to R.string.cheat_infinite_money,
         GameOptions.cheatUnlockMinigames to R.string.cheat_unlock_minigames,
+        GameOptions.cheatUnlockAchievements to R.string.cheat_unlock_achievements,
         GameOptions.bonusGames to R.string.cheat_unlock_limbo,
     )
 
@@ -74,7 +75,7 @@ class CheatsActivity : Activity() {
         }
 
         section(column, getString(R.string.cheats_pending))
-        listOf(R.string.cheat_unlock_all, R.string.cheat_unlock_achievements, R.string.cheat_zen_full).forEach { name ->
+        listOf(R.string.cheat_unlock_all, R.string.cheat_zen_full).forEach { name ->
             column.addView(Button(this).apply {
                 text = getString(name) + " " + getString(R.string.soon)
                 isEnabled = false
