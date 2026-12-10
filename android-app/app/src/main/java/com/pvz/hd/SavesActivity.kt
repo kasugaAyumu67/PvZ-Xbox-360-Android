@@ -5,6 +5,9 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.Process
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
@@ -20,6 +23,7 @@ import android.widget.Toast
 class SavesActivity : Activity() {
     private companion object {
         const val REQUEST_IMPORT = 2
+        const val RESTART_DELAY_MS = 2500L
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -81,6 +85,10 @@ class SavesActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQUEST_IMPORT || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
+        if (GameSession.running) {
+            Toast.makeText(this, R.string.saves_import_busy, Toast.LENGTH_LONG).show()
+            return
+        }
         AlertDialog.Builder(this)
             .setTitle(R.string.saves_import_title)
             .setMessage(R.string.saves_import_confirm)
@@ -90,12 +98,24 @@ class SavesActivity : Activity() {
     }
 
     private fun importSaves(uri: Uri) {
-        val restored = SavesHelper.importFrom(this, uri)
-        val message = when {
-            restored > 0 -> getString(R.string.saves_import_done, restored)
-            restored == 0 -> getString(R.string.saves_import_empty)
-            else -> getString(R.string.saves_import_failed)
+        // The game may have started since the question was asked: check again before touching the saves.
+        if (GameSession.running) {
+            Toast.makeText(this, R.string.saves_import_busy, Toast.LENGTH_LONG).show()
+            return
         }
+        val restored = SavesHelper.importFrom(this, uri)
+        if (restored > 0) {
+            // The process restarts after the import, so the next game start reads the imported saves from disk and
+            // nothing kept in memory (the profile, open save files) can write the old progress back over them.
+            Toast.makeText(this, getString(R.string.saves_import_done, restored), Toast.LENGTH_LONG).show()
+            Handler(Looper.getMainLooper()).postDelayed({
+                finishAffinity()
+                Process.killProcess(Process.myPid())
+            }, RESTART_DELAY_MS)
+            return
+        }
+        val message = if (restored == 0) getString(R.string.saves_import_empty)
+            else getString(R.string.saves_import_failed)
         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
 
