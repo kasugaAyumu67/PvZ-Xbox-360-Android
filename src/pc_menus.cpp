@@ -8,6 +8,8 @@
 #include <rex/cvar.h>
 #include <rex/hook.h>
 #include <rex/logging.h>
+#include <rex/system/achievement_manager.h>
+#include <rex/system/kernel_state.h>
 #include <rex/ppc/func.h>
 #include <mutex>
 #include <atomic>
@@ -29,6 +31,7 @@ REXCVAR_DEFINE_BOOL(pvz_cheat_tree_high, false, "PvZ", "Launcher cheat: Tree of 
 REXCVAR_DEFINE_BOOL(pvz_cheat_infinite_suns, false, "PvZ", "Launcher cheat: the board's sun kept at 9990");
 REXCVAR_DEFINE_BOOL(pvz_cheat_infinite_money, false, "PvZ", "Launcher cheat: the coins kept at 99999");
 REXCVAR_DEFINE_BOOL(pvz_cheat_unlock_minigames, false, "PvZ", "Launcher cheat: every Mini-Games row and Bonus Games unlocked");
+REXCVAR_DEFINE_BOOL(pvz_cheat_unlock_achievements, false, "PvZ", "Launcher cheat: every achievement of the title unlocked");
 REX_EXTERN(__imp__sub_821C0630);
 REX_EXTERN(__imp__sub_82289228); // TypingCheck::Check
 REX_EXTERN(sub_821475A8); // Board::DoTypingCheck
@@ -68,7 +71,25 @@ constexpr std::array<const char*, 7> kLauncherCodes{"pvz_cheat_mustache", "pvz_c
     "pvz_cheat_pinata", "pvz_cheat_dance", "pvz_cheat_daisies", "pvz_cheat_sukhbir"};
 std::array<bool, 7> launcher_applied{};
 constexpr uint32_t kTreeFeetTarget = 5000, kSunTarget = 9990, kCoinTarget = 99999;
+// Unlocks every achievement in the title catalog, once. The catalog is filled when the game loads, so this waits until
+// it has entries. Toasts are suppressed (one per achievement would cover the game); each unlock is saved as usual.
+void UnlockLauncherAchievements() {
+  static bool done = false;
+  if (done) return;
+  auto* state = rex::system::kernel_state();
+  if (!state) return;
+  auto& manager = state->achievements();
+  const auto catalog = manager.ListAchievements();
+  if (catalog.empty()) return;
+  for (const auto& achievement : catalog) {
+    manager.UnlockAchievement(achievement.id, rex::system::AchievementNotification::kSuppress);
+  }
+  done = true;
+  REXLOG_INFO("PvZ launcher cheat: {} achievements unlocked", catalog.size());
+}
+
 void ApplyLauncherCheats(uint8_t* b, uint32_t manager, uint32_t app, uint32_t profile, int height) {
+  if (rex::cvar::Query<bool>("pvz_cheat_unlock_achievements")) UnlockLauncherAchievements();
   for (size_t i = 0; i < kLauncherCodes.size(); ++i) {
     if (launcher_applied[i] || !rex::cvar::Query<bool>(kLauncherCodes[i]) || height < heights[i]) continue;
     b[app + 0xAA0 + i] = 1;
