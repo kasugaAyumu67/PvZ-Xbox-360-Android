@@ -56,6 +56,8 @@ class GameActivity : SDLActivity() {
             Log.w(tag, "environment for the game not set", e)
         }
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        // Lifecycle trace (logcat tag PvZ): saved state means Android recreated the activity after a stop.
+        Log.i(tag, "lifecycle: onCreate saved=${savedInstanceState != null}")
         super.onCreate(savedInstanceState)
         hideSystemBars()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -72,7 +74,18 @@ class GameActivity : SDLActivity() {
         }
     }
 
+    override fun onStart() {
+        Log.i(tag, "lifecycle: onStart")
+        super.onStart()
+    }
+
+    override fun onStop() {
+        Log.i(tag, "lifecycle: onStop finishing=$isFinishing")
+        super.onStop()
+    }
+
     override fun onResume() {
+        Log.i(tag, "lifecycle: onResume")
         super.onResume()
         hideSystemBars()
         main.removeCallbacks(hideBars)
@@ -94,6 +107,7 @@ class GameActivity : SDLActivity() {
     }
 
     override fun onDestroy() {
+        Log.i(tag, "lifecycle: onDestroy finishing=$isFinishing")
         main.removeCallbacks(hideBars)
         perfLogger?.stop()
         perfLogger = null
