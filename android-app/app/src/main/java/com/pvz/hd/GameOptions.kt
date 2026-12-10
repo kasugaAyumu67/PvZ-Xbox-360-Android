@@ -79,6 +79,7 @@ object GameOptions {
     val cheatInfiniteSuns = cheat("pvz_cheat_infinite_suns", "Soles infinitos")
     val cheatInfiniteMoney = cheat("pvz_cheat_infinite_money", "Dinero infinito")
     val cheatUnlockMinigames = cheat("pvz_cheat_unlock_minigames", "Minijuegos desbloqueados")
+    val cheatUnlockAchievements = cheat("pvz_cheat_unlock_achievements", "Logros desbloqueados")
 
     val gameChoices = listOf(mouseMode, pauseOnFocus, skipIntro, language)
     val performanceChoices = listOf(vsync, renderScale, audioDriver, audioLowLatency)
@@ -86,7 +87,7 @@ object GameOptions {
     val originalCheats = listOf(
         cheatMustache, cheatTrickedOut, cheatFuture, cheatPinata, cheatDance, cheatDaisies, cheatSukhbir,
     )
-    val newCheats = listOf(cheatTreeHigh, cheatInfiniteSuns, cheatInfiniteMoney, cheatUnlockMinigames)
+    val newCheats = listOf(cheatTreeHigh, cheatInfiniteSuns, cheatInfiniteMoney, cheatUnlockMinigames, cheatUnlockAchievements)
 
     private val optionChoices = gameChoices + performanceChoices + extraChoices
     private val allChoices = optionChoices + originalCheats + newCheats
