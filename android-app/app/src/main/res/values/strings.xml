@@ -13,7 +13,6 @@
     <string name="options_button">Opciones y extras</string>
     <string name="cheats_button">Trucos</string>
     <string name="controls_button">Controles del juego</string>
-    <string name="saves_button">Guardados</string>
 
     <string name="perf_log">Registrar rendimiento (para depurar)</string>
     <string name="perf_log_hint">Guarda un archivo por partida en la carpeta logs de la app: uso de CPU por hilo, reloj, temperatura y memoria, una línea por segundo.</string>
@@ -67,22 +66,6 @@
     <string name="controls_gamepad_section">Mando Bluetooth</string>
     <string name="controls_remap">Cambiar qué hace cada botón del mando</string>
 
-    <string name="saves_title">Guardados</string>
-    <string name="saves_hint">Exporta tus partidas a un archivo zip en Descargas/PvZ_Saves o restaura uno que guardaste antes.</string>
-    <string name="saves_export">Exportar guardados a Descargas</string>
-    <string name="saves_import">Importar guardados</string>
-    <string name="saves_export_done">Guardados exportados en Descargas/%s: %s</string>
-    <string name="saves_export_empty">Todavía no hay guardados que exportar.</string>
-    <string name="saves_needs_android10">Esta función necesita Android 10 o superior.</string>
-    <string name="saves_import_title">Importar guardados</string>
-    <string name="saves_import_confirm">Los guardados de este dispositivo se sustituirán por los del archivo. ¿Continuar?</string>
-    <string name="saves_import_yes">Importar</string>
-    <string name="saves_import_no">Cancelar</string>
-    <string name="saves_import_done">%d archivo(s) restaurados. La app se reiniciará para cargarlos.</string>
-    <string name="saves_import_busy">Cierra el juego antes de importar guardados.</string>
-    <string name="saves_import_no_profile">Este zip no contiene un perfil de PvZ (carpeta 584109FF). No se ha cambiado ningún guardado.</string>
-    <string name="saves_import_empty">El archivo no contiene guardados.</string>
-    <string name="saves_import_failed">No se pudo leer el archivo. Elige un zip de guardados.</string>
     <string name="cheat_row">%1$s: %2$s</string>
     <string name="cheats_pending">Pendientes</string>
     <string name="cheats_off_all">Apagar todos los trucos</string>

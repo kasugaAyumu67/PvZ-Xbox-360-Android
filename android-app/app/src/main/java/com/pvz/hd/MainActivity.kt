@@ -62,13 +62,12 @@ class MainActivity : Activity() {
         }
         column.addView(play, wrap(top = dp(8)))
 
-        // 2 to 5. Each area opens its own screen.
+        // 2 to 4. Each area opens its own screen.
         column.addView(navButton(R.string.options_button, OptionsActivity::class.java), wrap(top = dp(32)))
         column.addView(navButton(R.string.cheats_button, CheatsActivity::class.java), wrap(top = dp(8)))
         column.addView(navButton(R.string.controls_button, ControlsActivity::class.java), wrap(top = dp(8)))
-        column.addView(navButton(R.string.saves_button, SavesActivity::class.java), wrap(top = dp(8)))
 
-        // 6. The performance log and its export, as before.
+        // 5. The performance log and its export.
         column.addView(CheckBox(this).apply {
             text = getString(R.string.perf_log)
             isChecked = PerfLogger.enabled(this@MainActivity)

@@ -50,6 +50,10 @@ class GameActivity : SDLActivity() {
             // SDL's event wait pushes a poll sentinel on every pass, which keeps one core busy (measured in the
             // Earthworm Jim and Rayman Origins ports).
             Os.setenv("SDL_POLL_SENTINEL", "0", true)
+            // SDL asks Android for its own orientation when it creates the window (SDLActivity.setOrientationBis). Our
+            // window is resizable and with no hint SDL requests FULL_USER, which lets the phone turn to portrait and
+            // overrides the manifest. This hint names the two landscape directions, so SDL requests landscape only.
+            Os.setenv("SDL_ORIENTATIONS", "LandscapeLeft LandscapeRight", true)
             // The package the launcher copied, for the in-game importer (ChooseGamePackageFile).
             intent.getStringExtra(PvzPaths.EXTRA_PACKAGE)?.let { Os.setenv("PVZ_PACKAGE_PATH", it, true) }
         } catch (e: ErrnoException) {
@@ -59,8 +63,6 @@ class GameActivity : SDLActivity() {
         // Lifecycle trace (logcat tag PvZ): saved state means Android recreated the activity after a stop.
         Log.i(tag, "lifecycle: onCreate saved=${savedInstanceState != null}")
         super.onCreate(savedInstanceState)
-        // The importer checks this flag. It stays set from the moment the game activity exists until it is destroyed.
-        GameSession.running = true
         hideSystemBars()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
@@ -89,6 +91,8 @@ class GameActivity : SDLActivity() {
     override fun onResume() {
         Log.i(tag, "lifecycle: onResume")
         super.onResume()
+        // SDL may request its own orientation again when the window comes back; keep the game in landscape.
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         hideSystemBars()
         main.removeCallbacks(hideBars)
         main.post(hideBars)
@@ -110,7 +114,6 @@ class GameActivity : SDLActivity() {
 
     override fun onDestroy() {
         Log.i(tag, "lifecycle: onDestroy finishing=$isFinishing")
-        GameSession.running = false
         main.removeCallbacks(hideBars)
         perfLogger?.stop()
         perfLogger = null

@@ -562,3 +562,24 @@ el mando, se confirma la causa; el siguiente paso sería no dejar que el botón 
 necesita los offsets de cada planta y escenario desbloqueable, y por eso «desbloquear todo» sigue deshabilitado.
 Las notas de sesiones anteriores decían que los logros estaban pendientes; eso ya no es exacto y debe revisarse
 con una prueba real.
+
+### Sesión 12: orientación horizontal y eliminación de guardados
+
+**Orientación.** El manifest ya pedía `sensorLandscape`, pero el juego seguía girando a vertical. La causa está en
+SDL3, no en el manifest: al crear la ventana, `SDL_androidwindow.c` llama a `SDLActivity.setOrientationBis`, y con un
+hint de orientación vacío y ventana redimensionable (la que crea ReXGlue) pide `SCREEN_ORIENTATION_FULL_USER`, que
+permite el retrato y reemplaza lo que había en el manifest. Verificado leyendo el código de SDL 3.2.0
+(`src/video/android/SDL_androidwindow.c`, `android-project/.../SDLActivity.java`, y `SDL_GetHint` que lee variables
+de entorno).
+
+Cambio en `GameActivity.kt`: `SDL_ORIENTATIONS="LandscapeLeft LandscapeRight"` antes de `super.onCreate` (con la
+misma `Os.setenv` que el resto de variables), y se vuelve a fijar `SENSOR_LANDSCAPE` en `onResume`. Con ese hint SDL
+pide solo landscape (`SCREEN_ORIENTATION_USER_LANDSCAPE`). Las pantallas del launcher ya estaban en `sensorLandscape`.
+
+Sin probar en dispositivo: que el juego no gire al mover el móvil, y que siga girando entre los dos horizontales.
+
+**Guardados.** Se quitó el exportador e importador de guardados completo: `SavesActivity.kt`, `SavesHelper.kt`,
+`GameSession.kt`, la entrada del manifest, el botón del launcher y los textos `saves_*`. El launcher queda con cuatro
+áreas (Opciones, Trucos, Controles y los registros) más el botón Jugar. Los guardados siguen en la carpeta `user/` de
+la app, y el registro de rendimiento sigue exportándose a Descargas como antes. La importación del paquete del juego
+(el XBLA o `.iso`) no cambia.
