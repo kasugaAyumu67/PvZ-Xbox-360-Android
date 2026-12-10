@@ -58,33 +58,71 @@ object SavesHelper {
         }
     }
 
+    /** The folder that holds the profile (584109FF). A zip made from the user folder has it at the top; a zip that nests
+     * the user folder one level down has it there. */
+    private const val PROFILE_FOLDER = "584109FF"
+
+    /** The folder that holds the profile: the staging folder itself, or the one folder below it that does. */
+    private fun profileRoot(staging: File): File {
+        if (File(staging, PROFILE_FOLDER).isDirectory) return staging
+        return staging.listFiles { file -> file.isDirectory && File(file, PROFILE_FOLDER).isDirectory }
+            ?.firstOrNull() ?: staging
+    }
+
     /**
-     * Restores a save zip into the user folder. Entries that would leave the folder are skipped. Returns the number of
-     * files restored, or -1 when the file is not a zip.
+     * Restores a save zip as the whole user folder. Nothing is merged with what the device has: the zip is extracted
+     * next to the user folder and then swapped in with one rename. A game save left on the device by another run
+     * (a game_N.dat the zip does not have) would otherwise survive the import and show up in the wrong level. The
+     * previous folder is kept as user-before-import, and it comes back if the swap fails, so the device never ends
+     * with half of each. Entries that would leave the folder are skipped. Returns the number of files restored, or -1
+     * when the file is not a zip with entries.
      */
     fun importFrom(context: Context, uri: Uri): Int {
-        val root = userDir(context).apply { mkdirs() }
-        val canonicalRoot = root.canonicalPath + File.separator
+        val root = userDir(context)
+        val parent = root.parentFile ?: return -1
+        parent.mkdirs()
+        val staging = File(parent, "user-import")
+        val backup = File(parent, "user-before-import")
+        staging.deleteRecursively()
+        staging.mkdirs()
+        val canonicalStaging = staging.canonicalPath + File.separator
         var restored = 0
         var entries = 0
-        val opened = runCatching {
+        val read = runCatching {
             context.contentResolver.openInputStream(uri)!!.use { input ->
                 ZipInputStream(input).use { zip ->
                     while (true) {
                         val entry = zip.nextEntry ?: break
                         entries++
                         if (entry.isDirectory) continue
-                        val target = File(root, entry.name).canonicalFile
-                        if (!target.path.startsWith(canonicalRoot)) continue
+                        val target = File(staging, entry.name).canonicalFile
+                        if (!target.path.startsWith(canonicalStaging)) continue
                         target.parentFile?.mkdirs()
                         target.outputStream().use { zip.copyTo(it) }
                         restored++
                     }
                 }
             }
+        }.isSuccess
+        if (!read || entries == 0) {
+            staging.deleteRecursively()
+            return -1
         }
-        // Not a zip (or a broken one) has no entries: that is a failed import, not an empty save file.
-        return if (opened.isSuccess && entries > 0) restored else -1
+        val source = profileRoot(staging)
+        val installed = runCatching {
+            backup.deleteRecursively()
+            if (root.exists() && !root.renameTo(backup)) error("cannot move the current saves aside")
+            if (!source.renameTo(root)) error("cannot install the imported saves")
+            true
+        }.getOrDefault(false)
+        if (!installed) {
+            // Put the device's previous saves back before reporting the failure.
+            runCatching { if (!root.exists() && backup.exists()) backup.renameTo(root) }
+            staging.deleteRecursively()
+            return -1
+        }
+        staging.deleteRecursively()
+        return restored
     }
 
     /** True where MediaStore writes to Downloads without a storage permission (Android 10 and later). */

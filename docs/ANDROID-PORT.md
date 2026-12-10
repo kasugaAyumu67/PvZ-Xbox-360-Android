@@ -68,7 +68,6 @@ Lo que encontré y lo que aporta a este port:
 - **Blue Dragon** (JayElDragon): ReXGlue, controles táctiles, un fix de drivers Turnip.
 - **The Simpsons Game** (codepdbh): SDL3 y Vulkan 1.1.
 - **GoldenEye Recomp**: solo Adreno; declara Mali sin `vertexPipelineStoresAndAtomics` como no soportado.
-- **Crash of the Titans**: no encontré un port Android con ese nombre en la búsqueda.
 
 De Earthworm Jim HD (base del workflow y de los parches) se tomó la estructura Gradle, el workflow y los 11 parches.
 
