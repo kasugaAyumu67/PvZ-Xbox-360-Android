@@ -1,0 +1,54 @@
+From 3a3c9ffe9691212fe1f0de23646d31e02d2f79de Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Fri, 11 Dec 2026 02:08:55 +0000
+Subject: [PATCH] Diagnostic: log save container open and create (no behavior
+ change)
+
+Log the root name, title, content type, file name, resolved package path and whether
+it exists, for every OpenContent and CreateContent call, and the failure of
+create_directories. Logging only: results are unchanged. Used to see why the
+Android port never opens the save container (pvzsave:) in rayman.log.
+---
+ src/system/xam/content_manager.cpp | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/src/system/xam/content_manager.cpp b/src/system/xam/content_manager.cpp
+index bd6c797..cd011ca 100644
+--- a/src/system/xam/content_manager.cpp
++++ b/src/system/xam/content_manager.cpp
+@@ -19,6 +19,7 @@
+ #include <rex/filesystem.h>
+ #include <rex/filesystem/devices/host_path_device.h>
+ #include <rex/filesystem/devices/stfs_container_device.h>
++#include <rex/logging.h>
+ #include <rex/string.h>
+ #include <rex/system/kernel_state.h>
+ #include <rex/system/xam/content_device.h>
+@@ -265,10 +266,14 @@ X_RESULT ContentManager::CreateContent(const std::string_view root_name, uint64_
+   }
+ 
+   auto package_path = ResolvePackagePath(xuid, data);
++  REXSYS_INFO("Content create: root={} title={:08X} type={:08X} file={} path={} exists={}",
++              root_name, kernel_state_->title_id(), uint32_t(data.content_type), data.file_name(),
++              package_path.string(), std::filesystem::exists(package_path));
+   if (std::filesystem::exists(package_path)) {
+     return X_ERROR_ALREADY_EXISTS;
+   }
+   if (!std::filesystem::create_directories(package_path)) {
++    REXSYS_WARN("Content create failed: {}", package_path.string());
+     return X_ERROR_ACCESS_DENIED;
+   }
+   auto package = ResolvePackage(root_name, xuid, data);
+@@ -295,6 +300,9 @@ X_RESULT ContentManager::OpenContent(const std::string_view root_name, uint64_t
+   }
+ 
+   auto package_path = ResolvePackagePath(xuid, data);
++  REXSYS_INFO("Content open: root={} title={:08X} type={:08X} file={} path={} exists={}",
++              root_name, kernel_state_->title_id(), uint32_t(data.content_type), data.file_name(),
++              package_path.string(), std::filesystem::exists(package_path));
+   if (!std::filesystem::exists(package_path)) {
+     return X_ERROR_FILE_NOT_FOUND;
+   }
+-- 
+2.43.0
+

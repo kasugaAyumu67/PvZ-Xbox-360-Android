@@ -610,3 +610,25 @@ carpeta del contenedor se crea.
 de diff simple, sin cabeceras `From:`/`Subject:`. Se regeneró en formato `git format-patch` y se comprobó con `git am` sobre
 el `xboxkrnl_io_info.cpp` de ReXGlue v0.10.0. La clave de caché del SDK incluye el hash de `sdk-patches/**`, así que el
 cambio fuerza la recompilación del SDK.
+
+**0017 revertido.** La build con el parche 0017 mostró el diálogo «Load Error … essential game data» y devolvió al juego a
+la biblioteca. Como el parche no estaba probado y la build anterior sí cargaba, se quitó de `native-android/sdk-patches/`.
+La respuesta «no comprimido» probablemente no es lo que espera el cargador del juego, así que el diagnóstico de los
+accesos inválidos sigue abierto. Próximo paso: un `rayman.log` de una build sin 0017 y otro con el diagnóstico de
+`OpenContent`/`CreateContent`, para ver qué ruta toma el juego.
+
+### Sesión 13 (cont.): diagnóstico del contenedor de guardado
+
+Parche `native-android/sdk-patches/0018-diagnostic-save-container-logs.patch`: solo registros, sin cambio de
+comportamiento. Escribe una línea `Content open:` / `Content create:` por cada llamada de XAM (raíz, título, tipo de
+contenido, nombre del archivo, ruta calculada y si existe) y un aviso si falla `create_directories`. Comprobado con
+`git am` sobre `src/system/xam/content_manager.cpp` de ReXGlue v0.10.0.
+
+Cómo leerlo en el siguiente `rayman.log`:
+- `Content open: ... exists=false` y ninguna `Content create:` después: el juego nunca crea su contenedor de guardado en
+  Android. Hay que crearlo o mapearlo en el primer uso.
+- `Content create: ... exists=true`: la carpeta ya existe, y el fallo está en el montaje del dispositivo `pvzsave:`.
+- No aparece ninguna línea `Content`: el juego no llega a pedir el contenedor. El problema está antes, en el flujo
+  de guardado.
+
+No se corrige nada hasta leer ese log: un arreglo a ciegas ya causó la pantalla de carga fallida (0017).
