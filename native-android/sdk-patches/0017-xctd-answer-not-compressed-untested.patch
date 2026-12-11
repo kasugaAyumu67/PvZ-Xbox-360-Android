@@ -1,6 +1,21 @@
---- a/src/kernel/xboxkrnl/xboxkrnl_io_info.cpp	2026-12-11 00:42:28.651570914 +0000
-+++ b/src/kernel/xboxkrnl/xboxkrnl_io_info.cpp	2026-12-11 00:42:46.587898642 +0000
-@@ -149,14 +149,12 @@
+From 7d9da574e2c9ca190327fb04d361ba040592df5d Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Fri, 11 Dec 2026 01:24:07 +0000
+Subject: [PATCH] Android: answer XFileXctdCompressionInformation as not
+ compressed (untested)
+
+The SDK failed this query with INVALID_PARAMETER and the game then faulted in its
+file loader (865 guest access violations per session in rayman.log). Answer success
+with the compression flag cleared. The flag is not decoded yet. Not verified on a device.
+---
+ src/kernel/xboxkrnl/xboxkrnl_io_info.cpp | 14 ++++++--------
+ 1 file changed, 6 insertions(+), 8 deletions(-)
+
+diff --git a/src/kernel/xboxkrnl/xboxkrnl_io_info.cpp b/src/kernel/xboxkrnl/xboxkrnl_io_info.cpp
+index bd5de65..8f78839 100644
+--- a/src/kernel/xboxkrnl/xboxkrnl_io_info.cpp
++++ b/src/kernel/xboxkrnl/xboxkrnl_io_info.cpp
+@@ -149,14 +149,12 @@ u32 NtQueryInformationFile_entry(u32 file_handle, ppc_ptr_t<X_IO_STATUS_BLOCK> i
        break;
      }
      case XFileXctdCompressionInformation: {
@@ -21,3 +36,6 @@
        break;
      };
      case XFileNetworkOpenInformation: {
+-- 
+2.43.0
+

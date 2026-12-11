@@ -605,3 +605,8 @@ Criterio para dar el problema por resuelto: en el log nuevo no hay `Guest access
 `NtCreateFile FAILED` para `game_N.dat`, y un nivel de noche guardado sigue siendo de noche al cerrar y reabrir la app.
 Pendiente: registrar en el SDK las llamadas `OpenContent` y `CreateContent` (ruta y resultado) para confirmar si la
 carpeta del contenedor se crea.
+
+**Corrección de CI (sesión 13).** El primer intento del parche 0017 falló en `git am` (código 128) porque estaba en formato
+de diff simple, sin cabeceras `From:`/`Subject:`. Se regeneró en formato `git format-patch` y se comprobó con `git am` sobre
+el `xboxkrnl_io_info.cpp` de ReXGlue v0.10.0. La clave de caché del SDK incluye el hash de `sdk-patches/**`, así que el
+cambio fuerza la recompilación del SDK.
