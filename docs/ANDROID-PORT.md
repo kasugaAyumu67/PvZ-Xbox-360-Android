@@ -345,7 +345,7 @@ Orden de trabajo: de lo más fácil a lo más difícil; el ultrawide queda el ú
 
 | Punto del layout | Estado | Qué hay |
 |---|---|---|
-| 1. Guardados del juego (importar/exportar) | Hecho, sin cambios | Exporta `user/` a `Descargas/PvZ_Saves/pvz-saves-<fecha>.zip`; el importador pide confirmación y restaura el zip. |
+| 1. Guardados del juego (importar/exportar) | Eliminado en la sesión 12 | Se quitó el exportador e importador (`SavesActivity`, `SavesHelper`, `GameSession`). Ver sesión 12. |
 | 2. Opciones | Hecho | Pantalla *Rendimiento*: límite de FPS, VSync, resolución de render, driver de audio (AAudio o SDL) y baja latencia. *Juego*: modo de ratón, pausa al salir, intro, idioma. *Extras*: página limbo. Pantalla: 16:9 con bordes o estirada. |
 | 3. Trucos | Parcial | Los 7 códigos del PC (con su altura de árbol), árbol muy alto, soles infinitos, dinero infinito, minijuegos desbloqueados y la página limbo funcionan. Pendientes: jardín zen completo, logros y «desbloquear todo». |
 | 4. Controles | Hecho (sin probar) | Tres modos: ratón táctil, botones táctiles, mando Bluetooth. Cruceta o joystick. Botones A, B, X, Y, LB, RB y Start. Editor: arrastrar, tamaño (50–200 %) y opacidad (20–100 %). Remapeo de cada botón del mando. |
@@ -583,3 +583,25 @@ Sin probar en dispositivo: que el juego no gire al mover el móvil, y que siga g
 áreas (Opciones, Trucos, Controles y los registros) más el botón Jugar. Los guardados siguen en la carpeta `user/` de
 la app, y el registro de rendimiento sigue exportándose a Descargas como antes. La importación del paquete del juego
 (el XBLA o `.iso`) no cambia.
+
+### Sesión 13: diagnóstico desde `rayman.log` (sin probar en dispositivo)
+
+Lo que el log del juego confirma (`rayman.log`, 8 sesiones):
+
+1. **El contenedor de guardado nunca se abre.** Aparecen 22 fallos de apertura: `pvzsave:\game_0.dat` falla con
+   `no device` (8 veces), y `game_0.dat` / `game_73.dat` fallan sin dispositivo (14 veces). El SDK abre `pvzsave` solo
+   si existe `user/<xuid>/584109FF/000D0000/<nombre>/`, y ninguna sesión lo consigue. Sin ese contenedor el juego no
+   puede leer el estado del tablero. Es la explicación más probable del nivel de día en el mundo de noche, pero es una
+   inferencia: el log no registra las llamadas XAM de contenido.
+2. **865 accesos inválidos a memoria en todas las sesiones**, a partir de unos dos segundos después del arranque, en
+   `sub_825FC8B0` y `sub_822ACFC0`. Van precedidos de 27 mensajes
+   `NtQueryInformationFile(XFileXctdCompressionInformation) unimplemented`. El SDK responde `INVALID_PARAMETER` y el juego
+   sigue con un resultado de error. No coinciden con los fallos de guardado (2 % frente a 0.8 % esperado).
+
+Parche propuesto: `native-android/sdk-patches/0017-xctd-answer-not-compressed-untested.patch`. Responde "no comprimido"
+con éxito en vez de error. **No está probado**: hay que comprobar que desaparecen los accesos inválidos al arrancar.
+
+Criterio para dar el problema por resuelto: en el log nuevo no hay `Guest access violation` al arrancar, no hay
+`NtCreateFile FAILED` para `game_N.dat`, y un nivel de noche guardado sigue siendo de noche al cerrar y reabrir la app.
+Pendiente: registrar en el SDK las llamadas `OpenContent` y `CreateContent` (ruta y resultado) para confirmar si la
+carpeta del contenedor se crea.
