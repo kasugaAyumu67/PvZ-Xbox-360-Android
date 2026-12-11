@@ -632,3 +632,7 @@ Cómo leerlo en el siguiente `rayman.log`:
   de guardado.
 
 No se corrige nada hasta leer ese log: un arreglo a ciegas ya causó la pantalla de carga fallida (0017).
+
+**Listado de la carpeta privada en el log (sesión 13).** `pvz_app.h` escribe en `rayman.log`, en cada arranque, el árbol
+de `files/pvz` (rutas y tamaños, hasta 4 niveles y 400 entradas). Sirve para ver `user/`, `pvz.toml`, `assets/` y
+`cache/` sin acceso root: `PvZ app tree at ...` seguido de las entradas. Solo registra; no cambia el comportamiento.
