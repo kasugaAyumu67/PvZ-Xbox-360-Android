@@ -1,0 +1,76 @@
+From 7871be64be3ae0a10b844319575ea29779071f26 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Fri, 11 Dec 2026 18:49:39 +0000
+Subject: [PATCH] Resolve relative save names inside the open content package
+
+---
+ include/rex/system/xam/content_manager.h |  2 ++
+ src/kernel/xboxkrnl/xboxkrnl_io.cpp      | 12 ++++++++++++
+ src/system/xam/content_manager.cpp       |  8 ++++++++
+ 3 files changed, 22 insertions(+)
+
+diff --git a/include/rex/system/xam/content_manager.h b/include/rex/system/xam/content_manager.h
+index 949d185..68ca594 100644
+--- a/include/rex/system/xam/content_manager.h
++++ b/include/rex/system/xam/content_manager.h
+@@ -152,6 +152,8 @@ class ContentManager {
+                                                  const XCONTENT_AGGREGATE_DATA& data);
+ 
+   bool ContentExists(uint64_t xuid, const XCONTENT_AGGREGATE_DATA& data);
++  // Root name (for example "pvzsave") of the only open content package; empty when none or several are open.
++  std::string SoleOpenRootName();
+   X_RESULT CreateContent(const std::string_view root_name, uint64_t xuid,
+                          const XCONTENT_AGGREGATE_DATA& data);
+   X_RESULT OpenContent(const std::string_view root_name, uint64_t xuid,
+diff --git a/src/kernel/xboxkrnl/xboxkrnl_io.cpp b/src/kernel/xboxkrnl/xboxkrnl_io.cpp
+index 3f1a852..bd1dcea 100644
+--- a/src/kernel/xboxkrnl/xboxkrnl_io.cpp
++++ b/src/kernel/xboxkrnl/xboxkrnl_io.cpp
+@@ -22,6 +22,7 @@
+ #include <rex/system/kernel_state.h>
+ #include <rex/system/util/string_utils.h>
+ #include <rex/system/xevent.h>
++#include <rex/system/xam/content_manager.h>
+ #include <rex/system/xfile.h>
+ #include <rex/system/xiocompletion.h>
+ #include <rex/system/xsymboliclink.h>
+@@ -142,6 +143,17 @@ u32 NtCreateFile_entry(mapped_u32 handle_out, u32 desired_access,
+     root_entry = root_file->entry();
+   }
+ 
++  // A relative name with no device (the game's save file, game_N.dat) was opened against ObDosDevices, which has no
++  // such name, so it failed. It belongs to the one open content package (the save container), so resolve it there.
++  if (object_attrs->root_directory == 0xFFFFFFFD && !root_entry && !target_path.empty() &&
++      target_path.find(':') == std::string::npos && target_path[0] != '\\' && target_path[0] != '/') {
++    auto content = REX_KERNEL_STATE()->content_manager();
++    const auto root = content ? content->SoleOpenRootName() : std::string();
++    if (!root.empty()) {
++      target_path = root + ":\\" + target_path;
++    }
++  }
++
+   // Attempt open (or create).
+   rex::filesystem::File* vfs_file;
+   rex::filesystem::FileAction file_action;
+diff --git a/src/system/xam/content_manager.cpp b/src/system/xam/content_manager.cpp
+index bd6c797..649807e 100644
+--- a/src/system/xam/content_manager.cpp
++++ b/src/system/xam/content_manager.cpp
+@@ -314,6 +314,14 @@ X_RESULT ContentManager::OpenContent(const std::string_view root_name, uint64_t
+   return X_ERROR_SUCCESS;
+ }
+ 
++std::string ContentManager::SoleOpenRootName() {
++  auto global_lock = global_critical_region_.Acquire();
++  if (open_packages_.size() != 1) {
++    return {};
++  }
++  return std::string(open_packages_.begin()->first.view());
++}
++
+ X_RESULT ContentManager::CloseContent(const std::string_view root_name) {
+   ContentPackage* package = nullptr;
+   {
+-- 
+2.43.0
+
