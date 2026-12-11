@@ -1,0 +1,34 @@
+From 761ac8976dbddb0e597d21701b2c3f717a46f01b Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Fri, 11 Dec 2026 17:30:19 +0000
+Subject: [PATCH] Diagnostic: log file creates, overwrites and failed relative
+ opens (no behavior change)
+
+Log every NtCreateFile that creates or overwrites a file, and every failed open of a
+relative name, with the root handle it used and the NTSTATUS. Logging only: results
+are unchanged. Used to see whether the game writes its save (game_N.dat) at all.
+---
+ src/kernel/xboxkrnl/xboxkrnl_io.cpp | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/src/kernel/xboxkrnl/xboxkrnl_io.cpp b/src/kernel/xboxkrnl/xboxkrnl_io.cpp
+index 3f1a852..5f3ad86 100644
+--- a/src/kernel/xboxkrnl/xboxkrnl_io.cpp
++++ b/src/kernel/xboxkrnl/xboxkrnl_io.cpp
+@@ -149,6 +149,13 @@ u32 NtCreateFile_entry(mapped_u32 handle_out, u32 desired_access,
+       root_entry, target_path, rex::filesystem::FileDisposition((uint32_t)creation_disposition),
+       desired_access, (create_options & CreateOptions::FILE_DIRECTORY_FILE) != 0,
+       (create_options & CreateOptions::FILE_NON_DIRECTORY_FILE) != 0, &vfs_file, &file_action);
++  // Diagnostic (logging only): every open that creates or overwrites a file, which is how a save is written, and
++  // every failed relative open with the root handle it used. Shows whether the game ever writes its save.
++  if (creation_disposition != 1 || (!XSUCCEEDED(result) && target_path.find(':') == std::string::npos)) {
++    REXKRNL_INFO("NtCreateFile diag: path={} disp={} root_handle={:#x} root_found={} result={:#x}", target_path,
++                 creation_disposition, uint32_t(object_attrs->root_directory), root_entry != nullptr,
++                 static_cast<uint32_t>(result));
++  }
+   object_ref<XFile> file = nullptr;
+ 
+   X_HANDLE handle = X_INVALID_HANDLE_VALUE;
+-- 
+2.43.0
+

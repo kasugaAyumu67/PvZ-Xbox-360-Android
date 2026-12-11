@@ -641,3 +641,23 @@ de `files/pvz` (rutas y tamaños, hasta 4 niveles y 400 entradas). Sirve para ve
 `uint32_t(data.content_type)` no convierte un `be<>`. Se cambió a `static_cast<uint32_t>(data.content_type.get())`, y el
 parche se regeneró y se comprobó con `git am`. El CI anterior no llegó a compilar el juego, así que el listado de
 `pvz_app.h` aún no tiene prueba de compilación.
+
+### Sesión 13 (cont.): análisis de `rayman_1.log` y guardado
+
+Confirmado en el log:
+- El contenedor existe: el juego lo pide como `pvz_savegame.dat` (tipo `00000001`), el SDK lo crea una vez
+  (`Content create ... exists=false`) y en las sesiones siguientes lo abre (`exists=true`). Ruta:
+  `files/pvz/user/B13EBABEBABEBABE/584109FF/00000001/pvz_savegame.dat`.
+- Unos 10 s después de abrirlo, el juego lee `game_0.dat` con nombre relativo y falla en todas las sesiones
+  (`device not found`). Nunca hay un `game_0.dat` que se pueda leer, así que el progreso nunca se escribió.
+- Cada sesión termina con `PvZ PC quit confirmation result 1000`, `Window closing` y `hard-exiting process` unos
+  200 ms después. En ese intervalo no hay ninguna apertura para escribir archivos.
+- El 0017 era el culpable de la pantalla «Load Error»: sin él, el juego carga.
+
+Lo que el log todavía no permite decidir: si el juego intenta escribir `game_N.dat` en algún momento, y con qué
+raíz. El parche 0019 (`native-android/sdk-patches/0019-diagnostic-file-create-logs.patch`) registra cada apertura que
+crea o sobrescribe un archivo, y cada apertura relativa fallida con su handle raíz. Solo registra; no cambia el
+comportamiento. Comprobado con `git am` sobre `src/kernel/xboxkrnl/xboxkrnl_io.cpp` de ReXGlue v0.10.0.
+
+Referencia de formato: `docs/native-port/assets.md` describe `game_0.dat` dentro del contenedor (encabezado de 12 bytes,
+magic `0xFEEDDEAD`, versión 8). Aún no hay un escritor de guardados para Android.
