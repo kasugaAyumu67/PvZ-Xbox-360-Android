@@ -52,6 +52,15 @@
     <string name="cheat_unlock_achievements">Desbloquear todos los logros</string>
     <string name="cheat_zen_full">Jardín zen con todos los escenarios y plantas</string>
     <string name="soon">(próximamente)</string>
+    <string name="cheats_jump_title">Saltar a un nivel (prueba)</string>
+    <string name="cheats_jump_hint">Deja el progreso de Aventura en el nivel elegido (1-1 = 1, 2-1 = 11, 5-10 = 50). Se aplica una sola vez: después pulsa Aventura como en una partida normal. El progreso queda en tu perfil, así que si juegas se guarda en tu partida; haz una copia antes.</string>
+    <string name="cheats_jump_field">Nivel del 1 al 50</string>
+    <string name="cheats_jump_go">Preparar el salto</string>
+    <string name="cheats_jump_cancel">Cancelar el salto</string>
+    <string name="cheats_jump_none">No hay salto pendiente.</string>
+    <string name="cheats_jump_pending">Al iniciar el juego, Aventura estará en el nivel %1$d (mundo %2$s).</string>
+    <string name="cheats_jump_invalid">Escribe un número del 1 al 50.</string>
+    <string name="cheats_jump_set">Listo. Reinicia el juego para entrar al nivel.</string>
 
     <string name="controls_title">Controles del juego</string>
     <string name="controls_hint">Elige cómo se juega. Se aplica en el próximo inicio del juego.</string>

@@ -143,6 +143,7 @@ class GameActivity : SDLActivity() {
         // The unstretched mode fills the bars with the picture's edge (SDK patch 0016, present_edge_fill).
         if (mode == GameOptions.DISPLAY_UNSTRETCHED) args += "--present_edge_fill=true"
         args += GameOptions.arguments(this)
+        GameOptions.takeJumpLevelArgument(this)?.let { args += it }
         args += KeyboardPrefs.arguments(this)
         if (perfOn) args += listOf("--pvz_hitch_profile=true", "--pvz_audio_trace=true")
         return args.toTypedArray()

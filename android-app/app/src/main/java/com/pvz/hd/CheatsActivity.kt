@@ -2,9 +2,11 @@ package com.pvz.hd
 
 import android.app.Activity
 import android.os.Bundle
+import android.text.InputType
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -38,6 +40,9 @@ class CheatsActivity : Activity() {
         GameOptions.cheatUnlockAchievements to R.string.cheat_unlock_achievements,
         GameOptions.bonusGames to R.string.cheat_unlock_limbo,
     )
+
+    /** The line that shows the pending level jump. */
+    private var jumpLabel: TextView? = null
 
     /** Each switch and the function that writes its current text. */
     private val switches = mutableListOf<Pair<Button, () -> String>>()
@@ -73,6 +78,39 @@ class CheatsActivity : Activity() {
         for ((choice, name) in news) {
             addSwitch(column, choice) { getString(R.string.cheat_row, getString(name), stateOf(choice)) }
         }
+
+        section(column, getString(R.string.cheats_jump_title))
+        column.addView(TextView(this).apply {
+            text = getString(R.string.cheats_jump_hint)
+            textSize = 12f
+        }, wrap(top = dp(8)))
+        val field = EditText(this).apply {
+            hint = getString(R.string.cheats_jump_field)
+            inputType = InputType.TYPE_CLASS_NUMBER
+        }
+        column.addView(field, wrap(top = dp(8)))
+        jumpLabel = TextView(this).apply { textSize = 14f }
+        column.addView(jumpLabel, wrap(top = dp(8)))
+        column.addView(Button(this).apply {
+            text = getString(R.string.cheats_jump_go)
+            setOnClickListener {
+                val level = field.text.toString().toIntOrNull()
+                if (level == null || level !in 1..50) {
+                    toast(R.string.cheats_jump_invalid)
+                    return@setOnClickListener
+                }
+                GameOptions.setJumpLevel(this@CheatsActivity, level)
+                refresh()
+                toast(R.string.cheats_jump_set)
+            }
+        }, wrap(top = dp(8)))
+        column.addView(Button(this).apply {
+            text = getString(R.string.cheats_jump_cancel)
+            setOnClickListener {
+                GameOptions.setJumpLevel(this@CheatsActivity, null)
+                refresh()
+            }
+        }, wrap(top = dp(4)))
 
         section(column, getString(R.string.cheats_pending))
         listOf(R.string.cheat_unlock_all, R.string.cheat_zen_full).forEach { name ->
@@ -116,6 +154,14 @@ class CheatsActivity : Activity() {
 
     private fun refresh() {
         for ((button, text) in switches) button.text = text()
+        jumpLabel?.text = jumpText()
+    }
+
+    /** The pending jump as the player reads it: the level and its world (1-1 is level 1, 2-1 is level 11). */
+    private fun jumpText(): String {
+        val level = GameOptions.jumpLevel(this) ?: return getString(R.string.cheats_jump_none)
+        val world = "${(level - 1) / 10 + 1}-${(level - 1) % 10 + 1}"
+        return getString(R.string.cheats_jump_pending, level, world)
     }
 
     private fun toast(text: Int) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()

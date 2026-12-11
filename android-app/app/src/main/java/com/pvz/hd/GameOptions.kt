@@ -124,6 +124,28 @@ object GameOptions {
         prefs(context).edit().putString(PREFIX + "display", mode).apply()
     }
 
+    // Saltar a un nivel (prueba). The level is stored until the next start of the game, which consumes it. It sets the
+    // Adventure progress only (pvz_test_start=progress=N): the menu then starts Adventure as a normal game, with the
+    // game's own level start, and the level is not forced. A later start does not repeat it.
+    private const val JUMP = PREFIX + "jump_level"
+
+    /** The Adventure level (1..50) the player chose to open at the next start, or null. */
+    fun jumpLevel(context: Context): Int? = prefs(context).getInt(JUMP, 0).takeIf { it in 1..50 }
+
+    /** Stores the level to open at the next start, or with null cancels it. */
+    fun setJumpLevel(context: Context, level: Int?) {
+        val editor = prefs(context).edit()
+        if (level == null) editor.remove(JUMP) else editor.putInt(JUMP, level)
+        editor.apply()
+    }
+
+    /** The game argument for the pending jump, consumed so that it applies to this one start only. */
+    fun takeJumpLevelArgument(context: Context): String? {
+        val level = jumpLevel(context) ?: return null
+        setJumpLevel(context, null)
+        return "--pvz_test_start=progress=$level"
+    }
+
     /** Clears the options of the Opciones screen (not the cheats). */
     fun resetAll(context: Context) {
         val editor = prefs(context).edit()
