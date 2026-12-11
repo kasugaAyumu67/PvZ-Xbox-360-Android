@@ -632,3 +632,12 @@ Cómo leerlo en el siguiente `rayman.log`:
   de guardado.
 
 No se corrige nada hasta leer ese log: un arreglo a ciegas ya causó la pantalla de carga fallida (0017).
+
+**Listado de la carpeta privada en el log (sesión 13).** `pvz_app.h` escribe en `rayman.log`, en cada arranque, el árbol
+de `files/pvz` (rutas y tamaños, hasta 4 niveles y 400 entradas). Sirve para ver `user/`, `pvz.toml`, `assets/` y
+`cache/` sin acceso root: `PvZ app tree at ...` seguido de las entradas. Solo registra; no cambia el comportamiento.
+
+**Corrección de compilación del 0018.** El CI falló al compilar `content_manager.cpp` (`no matching conversion ... be<XContentType>`):
+`uint32_t(data.content_type)` no convierte un `be<>`. Se cambió a `static_cast<uint32_t>(data.content_type.get())`, y el
+parche se regeneró y se comprobó con `git am`. El CI anterior no llegó a compilar el juego, así que el listado de
+`pvz_app.h` aún no tiene prueba de compilación.

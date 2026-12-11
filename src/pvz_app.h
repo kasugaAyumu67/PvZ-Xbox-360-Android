@@ -69,6 +69,26 @@ class PvzApp : public rex::ReXApp {
       paths.cache_root = app / "cache";
       paths.config_path = paths.user_data_root / "pvz.toml";
       std::filesystem::create_directories(paths.user_data_root);
+      // Diagnostic: list the app's private tree at each start (save investigation). Logging only.
+      {
+        std::error_code ec;
+        size_t entries = 0;
+        REXLOG_INFO("PvZ app tree at {}:", app.string());
+        for (auto it = std::filesystem::recursive_directory_iterator(app, ec);
+             !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
+          if (it.depth() >= 4) {
+            it.disable_recursion_pending();
+          }
+          if (++entries > 400) {
+            REXLOG_INFO("  ... more than 400 entries, listing stopped");
+            break;
+          }
+          const auto rel = std::filesystem::relative(it->path(), app, ec).string();
+          const bool dir = it->is_directory(ec);
+          REXLOG_INFO("  {}{}{}", rel, dir ? "/" : "", dir ? "" : " " + std::to_string(it->file_size(ec)) + " bytes");
+        }
+        REXLOG_INFO("PvZ app tree listed: {} entries", entries);
+      }
       return;
     }
 #endif
