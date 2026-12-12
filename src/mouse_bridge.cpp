@@ -724,9 +724,21 @@ void HideUnselectedCursor(uint32_t controls, uint8_t* base) {
 // mouse owner (a controller press hands ownership to the pad), PC cursor mode, the seed bank and controls being the
 // mouse player's, and the cursor type (7 = hammer). Diagnostics only: nothing here changes the game's state.
 void TraceWhackHammer(uint32_t controls, uint8_t* base) {
-  if (!(REXCVAR_GET(pvz_input_trace) || rex::cvar::Query<bool>("pvz_hitch_profile"))) return;
   const auto board = Read(base, controls + 0x44);
   const auto app = Read(base, controls + 0x20);
+  // Entry line, once per Whack-a-Zombie board and always on (no trace flag): it shows whether this code runs in the
+  // minigame at all, and the values of the PlantMouse() conditions. Board mode 31 = Whack-a-Zombie.
+  static uint32_t entry_board = 0;
+  if (board && app && board != entry_board && Read(base, board) == kBoard && GameMode(base, app) == kModeWhackAZombie) {
+    entry_board = board;
+    REXLOG_INFO("PvZ whack entry: board {:08X} controls {:08X} controls_type {:08X} (gamepad {:08X}) controls_user {} mouse_user {} "
+        "mouse_active {} pc_mode {} plant_mouse {} seed_bank {:08X} secondary {:08X} selection_controls {:08X} cursor_type {}",
+        board, controls, Read(base, controls), kGamepadControls, int32_t(Read(base, controls + 0xA0)), pvz::MouseUserIndex(),
+        uint32_t(MouseActive()), uint32_t(PcMouseMode()), uint32_t(PlantMouse(controls, base)),
+        MouseSeedBank(board, controls, base), Read(base, board + 0x1B4), selection.controls,
+        MouseCursor(board, base) ? Read(base, MouseCursor(board, base) + 0x4C) : uint32_t(-1));
+  }
+  if (!(REXCVAR_GET(pvz_input_trace) || rex::cvar::Query<bool>("pvz_hitch_profile"))) return;
   if (!board || !app || Read(base, board) != kBoard || GameMode(base, app) != kModeWhackAZombie) return;
   const auto cursor = MouseCursor(board, base);
   const std::array state{
