@@ -726,6 +726,13 @@ void HideUnselectedCursor(uint32_t controls, uint8_t* base) {
 void TraceWhackHammer(uint32_t controls, uint8_t* base) {
   const auto board = Read(base, controls + 0x44);
   const auto app = Read(base, controls + 0x20);
+  // Heartbeat: every 600 frames, whatever the board is, so the log shows whether this hook runs during the minigame
+  // and which mode and scene the game reports there.
+  static uint32_t heartbeat = 0;
+  if (heartbeat++ % 600 == 0) {
+    REXLOG_INFO("PvZ hook alive: controls {:08X} type {:08X} board {:08X} app {:08X} mode {} scene {}",
+        controls, Read(base, controls), board, app, app ? int32_t(GameMode(base, app)) : -1, app ? int32_t(GameScene(base, app)) : -1);
+  }
   // Entry line, once per Whack-a-Zombie board and always on (no trace flag): it shows whether this code runs in the
   // minigame at all, and the values of the PlantMouse() conditions. Board mode 31 = Whack-a-Zombie.
   static uint32_t entry_board = 0;
